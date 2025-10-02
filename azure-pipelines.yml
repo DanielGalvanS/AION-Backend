@@ -1,0 +1,102 @@
+trigger:
+  branches:
+    include:
+      - main
+      - QA
+      - dev
+
+pool:
+  name: 'mycomputeragent'
+
+variables:
+  NODE_VERSION: '20.x'
+
+stages:
+  - stage: BuildAndTest
+    displayName: 'Build and Test Backend'
+    jobs:
+      - job: Build
+        steps:
+          - checkout: self
+          
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '$(NODE_VERSION)'
+          
+          - script: |
+              npm install
+            displayName: 'Install Backend Dependencies'
+
+  - stage: DeployDevelopment
+    displayName: 'Deploy to Development'
+    dependsOn: BuildAndTest
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/dev'))
+    jobs:
+      - job: Deploy
+        steps:
+          - checkout: self
+          
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '$(NODE_VERSION)'
+          
+          - script: |
+              curl -L https://fly.io/install.sh | sh
+              export FLYCTL_INSTALL="$HOME/.fly"
+              export PATH="$FLYCTL_INSTALL/bin:$PATH"
+              flyctl deploy --config fly.dev.toml --remote-only
+            displayName: 'Deploy to Fly.io Dev'
+            env:
+              FLY_API_TOKEN: $(FLY_API_TOKEN)
+
+  - stage: DeployTesting
+    displayName: 'Deploy to QA'
+    dependsOn: BuildAndTest
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/QA'))
+    jobs:
+      - deployment: DeployQA
+        environment: 'Testing'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                
+                - task: NodeTool@0
+                  inputs:
+                    versionSpec: '$(NODE_VERSION)'
+                
+                - script: |
+                    curl -L https://fly.io/install.sh | sh
+                    export FLYCTL_INSTALL="$HOME/.fly"
+                    export PATH="$FLYCTL_INSTALL/bin:$PATH"
+                    flyctl deploy --config fly.qa.toml --remote-only
+                  displayName: 'Deploy to Fly.io Testing'
+                  env:
+                    FLY_API_TOKEN: $(FLY_API_TOKEN)
+
+  - stage: DeployProduction
+    displayName: 'Deploy to Production'
+    dependsOn: BuildAndTest
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: DeployProd
+        environment: 'Production'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                
+                - task: NodeTool@0
+                  inputs:
+                    versionSpec: '$(NODE_VERSION)'
+                
+                - script: |
+                    curl -L https://fly.io/install.sh | sh
+                    export FLYCTL_INSTALL="$HOME/.fly"
+                    export PATH="$FLYCTL_INSTALL/bin:$PATH"
+                    flyctl deploy --config fly.prod.toml --remote-only
+                  displayName: 'Deploy to Fly.io Production'
+                  env:
+                    FLY_API_TOKEN: $(FLY_API_TOKEN)
