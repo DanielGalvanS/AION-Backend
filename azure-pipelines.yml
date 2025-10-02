@@ -70,7 +70,7 @@ stages:
                     curl -L https://fly.io/install.sh | sh
                     export FLYCTL_INSTALL="$HOME/.fly"
                     export PATH="$FLYCTL_INSTALL/bin:$PATH"
-                    flyctl deploy --config fly.testing.toml --remote-only
+                    flyctl deploy --config fly.qa.toml --remote-only
                   displayName: 'Deploy to Fly.io Testing'
                   env:
                     FLY_API_TOKEN: $(FLY_API_TOKEN)
