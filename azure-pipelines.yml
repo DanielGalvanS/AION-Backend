@@ -41,7 +41,15 @@ stages:
               versionSpec: '$(NODE_VERSION)'
 
           - script: |
-              brew install supabase/tap/supabase || true
+              # Agregar Homebrew al PATH
+              export PATH="/opt/homebrew/bin:$PATH"
+              
+              # Instalar Supabase si no existe
+              if ! command -v supabase &> /dev/null; then
+                brew install supabase/tap/supabase
+              fi
+              
+              # Aplicar migraciones
               export SUPABASE_ACCESS_TOKEN=$(SUPABASE_ACCESS_TOKEN_DEV)
               cd $(System.DefaultWorkingDirectory)
               supabase link --project-ref $(SUPABASE_DEV_REF) --password $(SUPABASE_DEV_PASSWORD)
