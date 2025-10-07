@@ -39,6 +39,14 @@ stages:
           - task: NodeTool@0
             inputs:
               versionSpec: '$(NODE_VERSION)'
+
+          - script: |
+              brew install supabase/tap/supabase || true
+              export SUPABASE_ACCESS_TOKEN=$(SUPABASE_ACCESS_TOKEN_DEV)
+              cd $(System.DefaultWorkingDirectory)
+              supabase link --project-ref $(SUPABASE_DEV_REF) --password $(SUPABASE_DEV_PASSWORD)
+              supabase db push
+            displayName: 'Apply Database Migrations'
           
           - script: |
               curl -L https://fly.io/install.sh | sh
