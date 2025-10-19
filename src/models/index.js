@@ -1,0 +1,53 @@
+import { DataTypes } from 'sequelize';
+import { sequelize } from '../config/database.js';
+
+export const User = sequelize.define('users', {
+    id: { type: DataTypes.UUID, primaryKey: true }, // auth.users.id
+    display_name: { type: DataTypes.TEXT },
+    avatar_url: { type: DataTypes.TEXT },
+    role: { type: DataTypes.ENUM('admin', 'manager', 'user', 'viewer'), defaultValue: 'user' },
+    active: { type: DataTypes.BOOLEAN, defaultValue: true },
+    last_activity_at: { type: DataTypes.DATE },
+    created_at: { type: DataTypes.DATE },
+    updated_at: { type: DataTypes.DATE },
+}, {
+    tableName: 'users',
+    timestamps: false,
+});
+
+export const Team = sequelize.define('team', {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    name: { type: DataTypes.TEXT, allowNull: false },
+    description: { type: DataTypes.TEXT },
+    active: { type: DataTypes.BOOLEAN, defaultValue: true },
+    created_at: { type: DataTypes.DATE },
+    updated_at: { type: DataTypes.DATE },
+}, {
+    tableName: 'team',
+    timestamps: false,
+});
+
+export const UserTeam = sequelize.define('user_teams', {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    user_id: { type: DataTypes.UUID, allowNull: false },
+    team_id: { type: DataTypes.INTEGER, allowNull: false },
+    role: { type: DataTypes.TEXT, allowNull: false },
+    joined_at: { type: DataTypes.DATE },
+    created_at: { type: DataTypes.DATE },
+}, {
+    tableName: 'user_teams',
+    timestamps: false,
+});
+
+// Asociaciones
+User.hasMany(UserTeam, { foreignKey: 'user_id', as: 'userTeams' });
+UserTeam.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+Team.hasMany(UserTeam, { foreignKey: 'team_id', as: 'memberships' });
+UserTeam.belongsTo(Team, { foreignKey: 'team_id', as: 'team' });
+
+export async function testConnection() {
+    await sequelize.authenticate();
+}
+
+

@@ -1,6 +1,0 @@
-CREATE TABLE test(
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    nombre TEXT,
-    TEST TEXT,
-    CREATE_DATE TIMESTAMP DEFAULT NOW()
-);

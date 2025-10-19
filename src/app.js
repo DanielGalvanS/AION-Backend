@@ -1,9 +1,14 @@
 import express from 'express';
 import cors from 'cors';
+import config from './config/index.js';
 
 const app = express();
 
-app.use(cors());
+const corsOptions = {
+    origin: config.allowedOrigins.length ? config.allowedOrigins : true,
+    credentials: true,
+};
+app.use(cors(corsOptions));
 app.use(express.json());
 
 // Rutas
