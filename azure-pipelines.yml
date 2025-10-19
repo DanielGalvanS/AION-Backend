@@ -70,7 +70,7 @@ stages:
               export PATH="$FLYCTL_INSTALL/bin:$PATH"
               
               flyctl secrets set \
-                DATABASE_URL="$(SUPABASE_DB_URL_DEV)" \
+                SUPABASE_DB_URL="$(SUPABASE_DB_URL_DEV)" \
                 SUPABASE_URL="https://dnsuaqttyunyvgrmqqae.supabase.co" \
                 SUPABASE_ANON_KEY="$(SUPABASE_DEV_ANON_KEY)" \
                 --app aion-dev-backend
