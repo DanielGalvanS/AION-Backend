@@ -66,7 +66,23 @@ stages:
             displayName: "Run Sequelize migrations (Dev)"
 
           - script: |
-              curl -L https://fly.io/install.sh | sh
+              export FLYCTL_INSTALL="$HOME/.fly"
+              export PATH="$FLYCTL_INSTALL/bin:$PATH"
+              
+              flyctl secrets set \
+                DATABASE_URL="$(SUPABASE_DB_URL_DEV)" \
+                SUPABASE_URL="https://dnsuaqttyunyvgrmqqae.supabase.co" \
+                SUPABASE_ANON_KEY="$(SUPABASE_DEV_ANON_KEY)" \
+                --app aion-dev-backend
+            displayName: "Configure Fly.io Secrets (Dev)"
+            env:
+              FLY_API_TOKEN: $(FLY_API_TOKEN)
+
+          - script: |
+              if ! command -v flyctl &> /dev/null; then
+                echo "Installing flyctl..."
+                curl -L https://fly.io/install.sh | sh
+              fi
               export FLYCTL_INSTALL="$HOME/.fly"
               export PATH="$FLYCTL_INSTALL/bin:$PATH"
               flyctl deploy --config fly.dev.toml --remote-only
