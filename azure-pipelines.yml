@@ -63,8 +63,7 @@ stages:
               export DB_POOL_ACQUIRE=90000
               export DB_POOL_IDLE=20000
               npx sequelize db:migrate --config db/config.cjs --migrations-path db/migrations
-              npx sequelize db:seed:all --config db/config.cjs --seeders-path db/seeders
-            displayName: "Run Sequelize migrations and seed (Dev)"
+            displayName: "Run Sequelize migrations (Dev)"
 
           - script: |
               curl -L https://fly.io/install.sh | sh
@@ -115,8 +114,7 @@ stages:
                     export DB_POOL_ACQUIRE=90000
                     export DB_POOL_IDLE=20000
                     npx sequelize db:migrate --config db/config.cjs --migrations-path db/migrations
-                    npx sequelize db:seed:all --config db/config.cjs --seeders-path db/seeders
-                  displayName: "Run Sequelize migrations and seed (QA)"
+                  displayName: "Run Sequelize migrations (QA)"
 
                 - script: |
                     curl -L https://fly.io/install.sh | sh
@@ -167,8 +165,7 @@ stages:
                     export DB_POOL_ACQUIRE=90000
                     export DB_POOL_IDLE=20000
                     npx sequelize db:migrate --config db/config.cjs --migrations-path db/migrations
-                    npx sequelize db:seed:all --config db/config.cjs --seeders-path db/seeders
-                  displayName: "Run Sequelize migrations and seed (Prod)"
+                  displayName: "Run Sequelize migrations (Prod)"
 
                 - script: |
                     curl -L https://fly.io/install.sh | sh
