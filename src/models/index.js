@@ -39,6 +39,29 @@ export const UserTeam = sequelize.define('user_teams', {
     timestamps: false,
 });
 
+export const Log = sequelize.define('logs', {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    partition_key: { type: DataTypes.STRING(50) },
+    row_key: { type: DataTypes.STRING(100) },
+    timestamp: { type: DataTypes.DATE },
+    date: { type: DataTypes.DATEONLY },
+    event_type: { type: DataTypes.STRING(100) },
+    value: { type: DataTypes.DOUBLE },
+    metric_name: { type: DataTypes.STRING(255) },
+    description: { type: DataTypes.TEXT },
+    server_name: { type: DataTypes.STRING(100) },
+    client_name: { type: DataTypes.STRING(100) },
+    anomaly: { type: DataTypes.INTEGER },
+    status: { type: DataTypes.INTEGER },
+    importance: { type: DataTypes.DOUBLE },
+    created_at: { type: DataTypes.DATE },
+    unix_timestamp: { type: DataTypes.BIGINT },
+    created_date: { type: DataTypes.DATE },
+}, {
+    tableName: 'logs',
+    timestamps: false,
+});
+
 // Asociaciones
 User.hasMany(UserTeam, { foreignKey: 'user_id', as: 'userTeams' });
 UserTeam.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
