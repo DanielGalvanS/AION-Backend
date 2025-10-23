@@ -14,7 +14,9 @@ app.use(express.json());
 // Rutas
 import healthRoutes from './routes/health.js';
 import logsRoutes from './routes/logs.js';
+import dashboardRoutes from './routes/dashboard.js';
 app.use('/api/health', healthRoutes);
 app.use('/api/logs', logsRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 
 export default app;

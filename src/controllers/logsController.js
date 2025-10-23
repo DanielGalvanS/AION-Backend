@@ -6,7 +6,7 @@ export async function getLogs(req, res) {
         const {
             page = 1,
             limit = 50,
-            sort = 'created_date',
+            sort = 'timestamp',
             order = 'desc',
             // filtros
             event_type,
@@ -33,9 +33,9 @@ export async function getLogs(req, res) {
         if (anomaly !== undefined) where.anomaly = Number(anomaly);
 
         if (from || to) {
-            where.created_date = {};
-            if (from) where.created_date[Op.gte] = new Date(from);
-            if (to) where.created_date[Op.lte] = new Date(to);
+            where.timestamp = {};
+            if (from) where.timestamp[Op.gte] = new Date(from);
+            if (to) where.timestamp[Op.lte] = new Date(to);
         }
 
         if (q) {
@@ -43,9 +43,9 @@ export async function getLogs(req, res) {
         }
 
         const validSortFields = new Set([
-            'created_date', 'created_at', 'timestamp', 'date', 'value', 'importance', 'status', 'anomaly', 'event_type', 'metric_name'
+            'timestamp', 'created_at', 'date', 'value', 'importance', 'status', 'anomaly', 'event_type', 'metric_name'
         ]);
-        const sortField = validSortFields.has(sort) ? sort : 'created_date';
+        const sortField = validSortFields.has(sort) ? sort : 'timestamp';
         const sortOrder = String(order).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 
         const { rows, count } = await Log.findAndCountAll({
