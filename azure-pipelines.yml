@@ -40,15 +40,17 @@ stages:
             inputs:
               versionSpec: "$(NODE_VERSION)"
 
-          # Instalar Supabase CLI
+          # Instalar Supabase CLI usando el instalador oficial
           - script: |
-              wget -qO supabase.deb https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.deb
-              sudo dpkg -i supabase.deb
+              curl -fsSL https://raw.githubusercontent.com/supabase/cli/main/scripts/install.sh | sh
+              echo "##vso[task.setvariable variable=PATH]$HOME/.local/bin:$PATH"
+              export PATH="$HOME/.local/bin:$PATH"
               supabase --version
             displayName: "Install Supabase CLI"
 
           # Aplicar migraciones de Supabase
           - script: |
+              export PATH="$HOME/.local/bin:$PATH"
               export SUPABASE_ACCESS_TOKEN=$(SUPABASE_ACCESS_TOKEN_DEV)
               supabase link --project-ref $(SUPABASE_DEV_REF) --password $(SUPABASE_DEV_PASSWORD)
               supabase db push
@@ -116,13 +118,15 @@ stages:
 
                 # Instalar Supabase CLI
                 - script: |
-                    wget -qO supabase.deb https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.deb
-                    sudo dpkg -i supabase.deb
+                    curl -fsSL https://raw.githubusercontent.com/supabase/cli/main/scripts/install.sh | sh
+                    echo "##vso[task.setvariable variable=PATH]$HOME/.local/bin:$PATH"
+                    export PATH="$HOME/.local/bin:$PATH"
                     supabase --version
                   displayName: "Install Supabase CLI"
 
                 # Aplicar migraciones de Supabase
                 - script: |
+                    export PATH="$HOME/.local/bin:$PATH"
                     export SUPABASE_ACCESS_TOKEN=$(SUPABASE_ACCESS_TOKEN_QA)
                     supabase link --project-ref $(SUPABASE_QA_REF) --password $(SUPABASE_QA_PASSWORD)
                     supabase db push
@@ -169,13 +173,15 @@ stages:
 
                 # Instalar Supabase CLI
                 - script: |
-                    wget -qO supabase.deb https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.deb
-                    sudo dpkg -i supabase.deb
+                    curl -fsSL https://raw.githubusercontent.com/supabase/cli/main/scripts/install.sh | sh
+                    echo "##vso[task.setvariable variable=PATH]$HOME/.local/bin:$PATH"
+                    export PATH="$HOME/.local/bin:$PATH"
                     supabase --version
                   displayName: "Install Supabase CLI"
 
                 # Aplicar migraciones de Supabase
                 - script: |
+                    export PATH="$HOME/.local/bin:$PATH"
                     export SUPABASE_ACCESS_TOKEN=$(SUPABASE_ACCESS_TOKEN_PROD)
                     supabase link --project-ref $(SUPABASE_PROD_REF) --password $(SUPABASE_PROD_PASSWORD)
                     supabase db push
