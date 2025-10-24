@@ -42,7 +42,9 @@ stages:
 
           # Instalar Supabase CLI
           - script: |
-              npm install -g supabase
+              wget -qO supabase.deb https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.deb
+              sudo dpkg -i supabase.deb
+              supabase --version
             displayName: "Install Supabase CLI"
 
           # Aplicar migraciones de Supabase
@@ -114,7 +116,9 @@ stages:
 
                 # Instalar Supabase CLI
                 - script: |
-                    npm install -g supabase
+                    wget -qO supabase.deb https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.deb
+                    sudo dpkg -i supabase.deb
+                    supabase --version
                   displayName: "Install Supabase CLI"
 
                 # Aplicar migraciones de Supabase
@@ -136,7 +140,7 @@ stages:
                     DB_POOL_ACQUIRE: 90000
                     DB_POOL_IDLE: 20000
 
-                # Instalar e instalar flyctl
+                # Deploy a Fly.io
                 - script: |
                     curl -L https://fly.io/install.sh | sh
                     export FLYCTL_INSTALL="$HOME/.fly"
@@ -165,7 +169,9 @@ stages:
 
                 # Instalar Supabase CLI
                 - script: |
-                    npm install -g supabase
+                    wget -qO supabase.deb https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.deb
+                    sudo dpkg -i supabase.deb
+                    supabase --version
                   displayName: "Install Supabase CLI"
 
                 # Aplicar migraciones de Supabase
