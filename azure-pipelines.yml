@@ -42,11 +42,12 @@ stages:
 
           # Instalar Supabase CLI descargando el binario directamente
           - script: |
-              rm -f supabase supabase.tar.gz
+              rm -rf supabase supabase.tar.gz
               curl -Lo supabase.tar.gz https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.tar.gz
               tar -xzf supabase.tar.gz
               chmod +x supabase
               sudo mv supabase /usr/local/bin/supabase
+              rm -f supabase.tar.gz
               supabase --version
             displayName: "Install Supabase CLI"
 
@@ -119,11 +120,12 @@ stages:
 
                 # Instalar Supabase CLI
                 - script: |
-                    rm -f supabase supabase.tar.gz
+                    rm -rf supabase supabase.tar.gz
                     curl -Lo supabase.tar.gz https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.tar.gz
                     tar -xzf supabase.tar.gz
                     chmod +x supabase
                     sudo mv supabase /usr/local/bin/supabase
+                    rm -f supabase.tar.gz
                     supabase --version
                   displayName: "Install Supabase CLI"
 
@@ -175,11 +177,12 @@ stages:
 
                 # Instalar Supabase CLI
                 - script: |
-                    rm -f supabase supabase.tar.gz
+                    rm -rf supabase supabase.tar.gz
                     curl -Lo supabase.tar.gz https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.tar.gz
                     tar -xzf supabase.tar.gz
                     chmod +x supabase
                     sudo mv supabase /usr/local/bin/supabase
+                    rm -f supabase.tar.gz
                     supabase --version
                   displayName: "Install Supabase CLI"
 
