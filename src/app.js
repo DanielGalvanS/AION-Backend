@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import config from './config/index.js';
 
+// Inicialización
 const app = express();
 
 const corsOptions = {
@@ -11,12 +12,18 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.use(express.json());
 
-// Rutas
+// Rutas existentes
 import healthRoutes from './routes/health.js';
 import logsRoutes from './routes/logs.js';
 import dashboardRoutes from './routes/dashboard.js';
+
+// Nueva ruta IA
+import aiRoutes from './routes/ai.js';
+
+// Registrar rutas
 app.use('/api/health', healthRoutes);
 app.use('/api/logs', logsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/ai', aiRoutes);
 
 export default app;
