@@ -16,18 +16,26 @@ app.use(express.json());
 import healthRoutes from './routes/health.js';
 import logsRoutes from './routes/logs.js';
 import dashboardRoutes from './routes/dashboard.js';
+import meRoutes from './routes/me.js';
+import adminRoutes from './routes/admin.js';
+import teamsRoutes from './routes/teams.js';
 
 // Nueva ruta IA
 import aiRoutes from './routes/ai.js';
 
 // Registrar rutas
 app.use('/api/health', healthRoutes);
+app.use('/api/me', meRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/teams', teamsRoutes);
 app.use('/api/logs', logsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ai', aiRoutes);
 
 import anomalyAnalysisRoutes from './routes/anomalyAnalysis.js';
 app.use('/api/anomalies', anomalyAnalysisRoutes);
+
+
 
 
 export default app;
