@@ -8,6 +8,13 @@ import { adminClient } from '../config/supabase.js';
  */
 export async function listUsers(req, res) {
     try {
+        if (!adminClient) {
+            return res.status(500).json({
+                message: 'Servicio no disponible: falta configuración de admin',
+                error: 'ADMIN_CLIENT_NOT_CONFIGURED'
+            });
+        }
+
         const {
             page = 1,
             limit = 20,
@@ -28,7 +35,13 @@ export async function listUsers(req, res) {
         let count;
 
         if (search) {
-            const { data: authUsers } = await adminClient.auth.admin.listUsers();
+            const { data: authUsers, error: authError } = await adminClient.auth.admin.listUsers();
+
+            if (authError) {
+                console.error('Error fetching auth users:', authError);
+                throw new Error('Error al obtener usuarios de autenticación');
+            }
+
             const searchLower = search.toLowerCase();
             const filteredAuthUsers = authUsers.users.filter(u =>
                 u.email.toLowerCase().includes(searchLower)
@@ -75,7 +88,13 @@ export async function listUsers(req, res) {
         }
 
         // Obtener emails de Supabase Auth
-        const { data: authUsers } = await adminClient.auth.admin.listUsers();
+        const { data: authUsers, error: authError } = await adminClient.auth.admin.listUsers();
+
+        if (authError) {
+            console.error('Error fetching auth users for emails:', authError);
+            throw new Error('Error al obtener información de autenticación');
+        }
+
         const authUsersMap = new Map(authUsers.users.map(u => [u.id, u]));
 
         const usersWithEmails = users.map(user => ({
@@ -106,8 +125,9 @@ export async function listUsers(req, res) {
     } catch (error) {
         console.error('Error listing users:', error);
         res.status(500).json({
-            message: 'Error al listar usuarios',
-            error: 'INTERNAL_SERVER_ERROR'
+            message: error.message || 'Error al listar usuarios',
+            error: 'INTERNAL_SERVER_ERROR',
+            details: error.toString()
         });
     }
 }
