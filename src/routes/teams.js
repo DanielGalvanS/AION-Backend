@@ -10,7 +10,8 @@ import {
     deleteTeam,
     addTeamMember,
     removeTeamMember,
-    updateTeamMember
+    updateTeamMember,
+    updateTeamMemberMetrics
 } from '../controllers/teamController.js';
 
 const router = express.Router();
@@ -90,6 +91,15 @@ router.put(
     attachAppUser,
     requirePermission('team:members'),
     updateTeamMember
+);
+
+// PUT /api/teams/:id/members/:userId/metrics - Actualizar métricas de miembro
+router.put(
+    '/:id/members/:userId/metrics',
+    requireAuth,
+    attachAppUser,
+    requirePermission('team:members'),
+    updateTeamMemberMetrics
 );
 
 export default router;

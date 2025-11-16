@@ -100,7 +100,8 @@ export async function getTeam(req, res) {
             systemRole: membership.user.role,
             teamRole: membership.role,
             active: membership.user.active,
-            joinedAt: membership.joined_at
+            joinedAt: membership.joined_at,
+            assignedMetrics: membership.assigned_metrics || []
         })) || [];
 
         res.json({
@@ -399,6 +400,77 @@ export async function updateTeamMember(req, res) {
         res.status(500).json({
             message: 'Error al actualizar rol del miembro',
             error: 'INTERNAL_SERVER_ERROR'
+        });
+    }
+}
+
+/**
+ * PUT /api/teams/:id/members/:userId/metrics
+ * Actualiza las métricas asignadas a un miembro del equipo
+ */
+export async function updateTeamMemberMetrics(req, res) {
+    try {
+        const { id: teamId, userId } = req.params;
+        const { metrics } = req.body;
+
+        // Validar que metrics sea un array
+        if (!Array.isArray(metrics)) {
+            return res.status(400).json({
+                message: 'El campo metrics debe ser un array',
+                error: 'VALIDATION_ERROR'
+            });
+        }
+
+        // Verificar que el equipo existe y está activo
+        const team = await Team.findOne({
+            where: {
+                id: teamId,
+                active: true
+            }
+        });
+
+        if (!team) {
+            return res.status(404).json({
+                message: 'Equipo no encontrado',
+                error: 'TEAM_NOT_FOUND'
+            });
+        }
+
+        // Verificar que el usuario es miembro del equipo
+        const membership = await UserTeam.findOne({
+            where: {
+                team_id: teamId,
+                user_id: userId
+            }
+        });
+
+        if (!membership) {
+            return res.status(404).json({
+                message: 'El usuario no es miembro de este equipo',
+                error: 'MEMBER_NOT_FOUND'
+            });
+        }
+
+        // Actualizar las métricas asignadas
+        await membership.update({
+            assigned_metrics: metrics,
+            updated_at: new Date()
+        });
+
+        res.json({
+            message: 'Métricas actualizadas exitosamente',
+            member: {
+                userId: membership.user_id,
+                teamId: membership.team_id,
+                assignedMetrics: membership.assigned_metrics || []
+            }
+        });
+    } catch (error) {
+        console.error('Error al actualizar métricas:', error);
+        res.status(500).json({
+            message: 'Error al actualizar métricas',
+            error: 'INTERNAL_SERVER_ERROR',
+            details: error.toString()
         });
     }
 }

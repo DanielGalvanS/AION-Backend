@@ -32,8 +32,10 @@ export const UserTeam = sequelize.define('user_teams', {
     user_id: { type: DataTypes.UUID, allowNull: false },
     team_id: { type: DataTypes.INTEGER, allowNull: false },
     role: { type: DataTypes.TEXT, allowNull: false },
+    assigned_metrics: { type: DataTypes.JSONB, defaultValue: [] },
     joined_at: { type: DataTypes.DATE },
     created_at: { type: DataTypes.DATE },
+    updated_at: { type: DataTypes.DATE },
 }, {
     tableName: 'user_teams',
     timestamps: false,
