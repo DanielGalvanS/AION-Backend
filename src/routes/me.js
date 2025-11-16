@@ -5,11 +5,15 @@ import { getUserPermissions } from '../config/permissions.js';
 
 const router = express.Router();
 
+// Aplicar auth middlewares a todas las rutas
+router.use(requireAuth);
+router.use(attachAppUser);
+
 /**
  * GET /api/me
  * Obtiene la información del usuario autenticado junto con sus permisos
  */
-router.get('/', requireAuth, attachAppUser, async (req, res) => {
+router.get('/', async (req, res) => {
     try {
         const permissions = await getUserPermissions(req.appUser);
 

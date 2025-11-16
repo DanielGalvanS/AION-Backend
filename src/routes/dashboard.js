@@ -6,12 +6,12 @@ import { requirePermission } from '../middlewares/authorization.js';
 
 const router = express.Router();
 
-router.get('/',
-    requireAuth,
-    attachAppUser,
-    requirePermission('dashboard:view'),
-    getDashboard
-);
+// Aplicar auth middlewares a todas las rutas
+router.use(requireAuth);
+router.use(attachAppUser);
+
+// Rutas
+router.get('/', requirePermission('dashboard:view'), getDashboard);
 
 export default router;
 

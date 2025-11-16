@@ -21,6 +21,15 @@ export async function attachAppUser(req, res, next) {
             },
         });
 
+        // Validar que el usuario esté activo
+        if (!appUser.active) {
+            return res.status(403).json({
+                message: 'Tu cuenta ha sido desactivada. Contacta al administrador para más información.',
+                error: 'ACCOUNT_DISABLED',
+                userId: appUser.id
+            });
+        }
+
         appUser.last_activity_at = new Date();
         appUser.updated_at = new Date();
         await appUser.save();
