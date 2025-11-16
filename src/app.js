@@ -26,4 +26,8 @@ app.use('/api/logs', logsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ai', aiRoutes);
 
+import anomalyAnalysisRoutes from './routes/anomalyAnalysis.js';
+app.use('/api/anomalies', anomalyAnalysisRoutes);
+
+
 export default app;
