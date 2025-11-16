@@ -15,7 +15,7 @@ import { getUserPermissions } from '../config/permissions.js';
  * )
  */
 export function requirePermission(...requiredPermissions) {
-    return (req, res, next) => {
+    return async (req, res, next) => {
         // Verificar que el usuario esté autenticado
         if (!req.appUser) {
             return res.status(401).json({
@@ -24,27 +24,35 @@ export function requirePermission(...requiredPermissions) {
             });
         }
 
-        // Obtener permisos del usuario basado en su rol
-        const userPermissions = getUserPermissions(req.appUser);
+        try {
+            // Obtener permisos del usuario basado en su rol
+            const userPermissions = await getUserPermissions(req.appUser);
 
-        // Verificar si tiene al menos uno de los permisos requeridos
-        const hasPermission = requiredPermissions.some(required =>
-            userPermissions.includes(required)
-        );
+            // Verificar si tiene al menos uno de los permisos requeridos
+            const hasPermission = requiredPermissions.some(required =>
+                userPermissions.includes(required)
+            );
 
-        if (!hasPermission) {
-            return res.status(403).json({
-                message: 'No tienes permiso para acceder a este recurso',
-                error: 'FORBIDDEN',
-                required: requiredPermissions,
-                currentRole: req.appUser.role
+            if (!hasPermission) {
+                return res.status(403).json({
+                    message: 'No tienes permiso para acceder a este recurso',
+                    error: 'FORBIDDEN',
+                    required: requiredPermissions,
+                    currentRole: req.appUser.role
+                });
+            }
+
+            // Agregar permisos al request para uso posterior en controladores
+            req.userPermissions = userPermissions;
+
+            next();
+        } catch (error) {
+            console.error('Error checking permissions:', error);
+            return res.status(500).json({
+                message: 'Error verificando permisos',
+                error: 'INTERNAL_ERROR'
             });
         }
-
-        // Agregar permisos al request para uso posterior en controladores
-        req.userPermissions = userPermissions;
-
-        next();
     };
 }
 
@@ -63,7 +71,7 @@ export function requirePermission(...requiredPermissions) {
  * )
  */
 export function requireAllPermissions(...requiredPermissions) {
-    return (req, res, next) => {
+    return async (req, res, next) => {
         if (!req.appUser) {
             return res.status(401).json({
                 message: 'No autenticado',
@@ -71,24 +79,32 @@ export function requireAllPermissions(...requiredPermissions) {
             });
         }
 
-        const userPermissions = getUserPermissions(req.appUser);
+        try {
+            const userPermissions = await getUserPermissions(req.appUser);
 
-        // Verificar que tenga TODOS los permisos
-        const hasAllPermissions = requiredPermissions.every(required =>
-            userPermissions.includes(required)
-        );
+            // Verificar que tenga TODOS los permisos
+            const hasAllPermissions = requiredPermissions.every(required =>
+                userPermissions.includes(required)
+            );
 
-        if (!hasAllPermissions) {
-            return res.status(403).json({
-                message: 'No tienes todos los permisos requeridos para acceder a este recurso',
-                error: 'FORBIDDEN',
-                required: requiredPermissions,
-                currentRole: req.appUser.role
+            if (!hasAllPermissions) {
+                return res.status(403).json({
+                    message: 'No tienes todos los permisos requeridos para acceder a este recurso',
+                    error: 'FORBIDDEN',
+                    required: requiredPermissions,
+                    currentRole: req.appUser.role
+                });
+            }
+
+            req.userPermissions = userPermissions;
+            next();
+        } catch (error) {
+            console.error('Error checking permissions:', error);
+            return res.status(500).json({
+                message: 'Error verificando permisos',
+                error: 'INTERNAL_ERROR'
             });
         }
-
-        req.userPermissions = userPermissions;
-        next();
     };
 }
 
@@ -100,7 +116,7 @@ export function requireAllPermissions(...requiredPermissions) {
  * @example
  * router.delete('/users/:id', requireAuth, attachAppUser, requireAdmin, deleteUser)
  */
-export function requireAdmin(req, res, next) {
+export async function requireAdmin(req, res, next) {
     if (!req.appUser) {
         return res.status(401).json({
             message: 'No autenticado',
@@ -116,6 +132,14 @@ export function requireAdmin(req, res, next) {
         });
     }
 
-    req.userPermissions = getUserPermissions(req.appUser);
-    next();
+    try {
+        req.userPermissions = await getUserPermissions(req.appUser);
+        next();
+    } catch (error) {
+        console.error('Error getting admin permissions:', error);
+        return res.status(500).json({
+            message: 'Error verificando permisos de administrador',
+            error: 'INTERNAL_ERROR'
+        });
+    }
 }

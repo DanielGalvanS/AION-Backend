@@ -1,5 +1,8 @@
+import { Permission, RolePermission } from '../models/index.js';
+
 /**
- * Mapeo de roles a permisos
+ * Mapeo de roles a permisos (FALLBACK)
+ * Este objeto se usa solo si la BD no está disponible
  * Formato: recurso:acción
  */
 export const ROLE_PERMISSIONS = {
@@ -10,8 +13,14 @@ export const ROLE_PERMISSIONS = {
         'notifications:view',
         'team:view',
         'team:manage',
+        'team:members',
         'config:view',
-        'config:edit'
+        'config:edit',
+        'users:view',
+        'users:create',
+        'users:edit',
+        'users:delete',
+        'users:roles'
     ],
     manager: [
         'dashboard:view',
@@ -19,7 +28,9 @@ export const ROLE_PERMISSIONS = {
         'logs:export',
         'notifications:view',
         'team:view',
-        'config:view'
+        'team:members',
+        'config:view',
+        'users:view'
     ],
     user: [
         'dashboard:view',
@@ -33,20 +44,62 @@ export const ROLE_PERMISSIONS = {
     ]
 };
 
+// Cache de permisos por rol para optimizar consultas
+const permissionsCache = new Map();
+const CACHE_TTL = 5 * 60 * 1000; // 5 minutos
+
 /**
- * Obtiene los permisos de un usuario basado en su rol
- * Esta función está diseñada para ser fácilmente reemplazada
- * cuando se migre a un sistema de claims granulares en BD
+ * Obtiene los permisos de un usuario basado en su rol desde la BD
+ * Con fallback al objeto hardcoded si la BD falla
  *
  * @param {Object} user - Usuario con rol
- * @returns {Array<string>} - Lista de permisos
+ * @returns {Promise<Array<string>>} - Lista de permisos
  */
-export function getUserPermissions(user) {
+export async function getUserPermissions(user) {
     if (!user || !user.role) {
         return [];
     }
 
-    return ROLE_PERMISSIONS[user.role] || [];
+    // Verificar cache
+    const cacheKey = `role_${user.role}`;
+    const cached = permissionsCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+        return cached.permissions;
+    }
+
+    try {
+        // Consultar permisos desde la BD
+        const rolePermissions = await RolePermission.findAll({
+            where: { role: user.role },
+            include: [{
+                model: Permission,
+                as: 'permission',
+                attributes: ['name', 'resource', 'action']
+            }]
+        });
+
+        const permissions = rolePermissions.map(rp => rp.permission.name);
+
+        // Guardar en cache
+        permissionsCache.set(cacheKey, {
+            permissions,
+            timestamp: Date.now()
+        });
+
+        return permissions;
+    } catch (error) {
+        console.warn('Error fetching permissions from DB, using fallback:', error.message);
+        // Fallback al objeto hardcoded
+        return ROLE_PERMISSIONS[user.role] || [];
+    }
+}
+
+/**
+ * Limpia el cache de permisos
+ * Útil cuando se actualizan permisos en la BD
+ */
+export function clearPermissionsCache() {
+    permissionsCache.clear();
 }
 
 /**
@@ -54,10 +107,10 @@ export function getUserPermissions(user) {
  *
  * @param {Object} user - Usuario con rol
  * @param {string} permission - Permiso a verificar (ej: 'dashboard:view')
- * @returns {boolean}
+ * @returns {Promise<boolean>}
  */
-export function hasPermission(user, permission) {
-    const userPermissions = getUserPermissions(user);
+export async function hasPermission(user, permission) {
+    const userPermissions = await getUserPermissions(user);
     return userPermissions.includes(permission);
 }
 
@@ -66,10 +119,10 @@ export function hasPermission(user, permission) {
  *
  * @param {Object} user - Usuario con rol
  * @param {...string} permissions - Permisos a verificar
- * @returns {boolean}
+ * @returns {Promise<boolean>}
  */
-export function hasAnyPermission(user, ...permissions) {
-    const userPermissions = getUserPermissions(user);
+export async function hasAnyPermission(user, ...permissions) {
+    const userPermissions = await getUserPermissions(user);
     return permissions.some(p => userPermissions.includes(p));
 }
 
@@ -78,9 +131,9 @@ export function hasAnyPermission(user, ...permissions) {
  *
  * @param {Object} user - Usuario con rol
  * @param {...string} permissions - Permisos a verificar
- * @returns {boolean}
+ * @returns {Promise<boolean>}
  */
-export function hasAllPermissions(user, ...permissions) {
-    const userPermissions = getUserPermissions(user);
+export async function hasAllPermissions(user, ...permissions) {
+    const userPermissions = await getUserPermissions(user);
     return permissions.every(p => userPermissions.includes(p));
 }

@@ -9,9 +9,9 @@ const router = express.Router();
  * GET /api/me
  * Obtiene la información del usuario autenticado junto con sus permisos
  */
-router.get('/', requireAuth, attachAppUser, (req, res) => {
+router.get('/', requireAuth, attachAppUser, async (req, res) => {
     try {
-        const permissions = getUserPermissions(req.appUser);
+        const permissions = await getUserPermissions(req.appUser);
 
         // Organizar permisos por recurso para facilitar el uso en frontend
         const permissionsByResource = permissions.reduce((acc, perm) => {

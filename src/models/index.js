@@ -62,12 +62,38 @@ export const Log = sequelize.define('logs', {
     timestamps: false,
 });
 
+export const Permission = sequelize.define('permissions', {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    name: { type: DataTypes.STRING(100), allowNull: false, unique: true },
+    resource: { type: DataTypes.STRING(50), allowNull: false },
+    action: { type: DataTypes.STRING(50), allowNull: false },
+    description: { type: DataTypes.TEXT },
+    created_at: { type: DataTypes.DATE },
+    updated_at: { type: DataTypes.DATE },
+}, {
+    tableName: 'permissions',
+    timestamps: false,
+});
+
+export const RolePermission = sequelize.define('role_permissions', {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    role: { type: DataTypes.ENUM('admin', 'manager', 'user', 'viewer'), allowNull: false },
+    permission_id: { type: DataTypes.INTEGER, allowNull: false },
+    created_at: { type: DataTypes.DATE },
+}, {
+    tableName: 'role_permissions',
+    timestamps: false,
+});
+
 // Asociaciones
 User.hasMany(UserTeam, { foreignKey: 'user_id', as: 'userTeams' });
 UserTeam.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 
 Team.hasMany(UserTeam, { foreignKey: 'team_id', as: 'memberships' });
 UserTeam.belongsTo(Team, { foreignKey: 'team_id', as: 'team' });
+
+Permission.hasMany(RolePermission, { foreignKey: 'permission_id', as: 'rolePermissions' });
+RolePermission.belongsTo(Permission, { foreignKey: 'permission_id', as: 'permission' });
 
 export async function testConnection() {
     await sequelize.authenticate();
