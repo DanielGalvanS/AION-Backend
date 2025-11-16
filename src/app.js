@@ -23,6 +23,9 @@ import teamsRoutes from './routes/teams.js';
 // Nueva ruta IA
 import aiRoutes from './routes/ai.js';
 
+// Ruta de chat
+import chatRoutes from './routes/chat.js';
+
 // Registrar rutas
 app.use('/api/health', healthRoutes);
 app.use('/api/me', meRoutes);
@@ -31,6 +34,7 @@ app.use('/api/teams', teamsRoutes);
 app.use('/api/logs', logsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/chat', chatRoutes);
 
 import anomalyAnalysisRoutes from './routes/anomalyAnalysis.js';
 app.use('/api/anomalies', anomalyAnalysisRoutes);
