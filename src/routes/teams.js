@@ -21,85 +21,35 @@ const router = express.Router();
  * Requieren autenticación y permisos específicos
  */
 
+// Aplicar auth middlewares a todas las rutas
+router.use(requireAuth);
+router.use(attachAppUser);
+
 // GET /api/teams - Listar todos los equipos
-router.get(
-    '/',
-    requireAuth,
-    attachAppUser,
-    requirePermission('team:view'),
-    listTeams
-);
+router.get('/', requirePermission('team:view'), listTeams);
 
 // GET /api/teams/:id - Obtener detalles de un equipo
-router.get(
-    '/:id',
-    requireAuth,
-    attachAppUser,
-    requirePermission('team:view'),
-    getTeam
-);
+router.get('/:id', requirePermission('team:view'), getTeam);
 
 // POST /api/teams - Crear nuevo equipo
-router.post(
-    '/',
-    requireAuth,
-    attachAppUser,
-    requirePermission('team:manage'),
-    createTeam
-);
+router.post('/', requirePermission('team:manage'), createTeam);
 
 // PUT /api/teams/:id - Actualizar equipo
-router.put(
-    '/:id',
-    requireAuth,
-    attachAppUser,
-    requirePermission('team:manage'),
-    updateTeam
-);
+router.put('/:id', requirePermission('team:manage'), updateTeam);
 
 // DELETE /api/teams/:id - Eliminar equipo
-router.delete(
-    '/:id',
-    requireAuth,
-    attachAppUser,
-    requirePermission('team:manage'),
-    deleteTeam
-);
+router.delete('/:id', requirePermission('team:manage'), deleteTeam);
 
 // POST /api/teams/:id/members - Agregar miembro al equipo
-router.post(
-    '/:id/members',
-    requireAuth,
-    attachAppUser,
-    requirePermission('team:members'),
-    addTeamMember
-);
+router.post('/:id/members', requirePermission('team:members'), addTeamMember);
 
 // DELETE /api/teams/:id/members/:userId - Remover miembro del equipo
-router.delete(
-    '/:id/members/:userId',
-    requireAuth,
-    attachAppUser,
-    requirePermission('team:members'),
-    removeTeamMember
-);
+router.delete('/:id/members/:userId', requirePermission('team:members'), removeTeamMember);
 
 // PUT /api/teams/:id/members/:userId - Actualizar rol de miembro
-router.put(
-    '/:id/members/:userId',
-    requireAuth,
-    attachAppUser,
-    requirePermission('team:members'),
-    updateTeamMember
-);
+router.put('/:id/members/:userId', requirePermission('team:members'), updateTeamMember);
 
 // PUT /api/teams/:id/members/:userId/metrics - Actualizar métricas de miembro
-router.put(
-    '/:id/members/:userId/metrics',
-    requireAuth,
-    attachAppUser,
-    requirePermission('team:members'),
-    updateTeamMemberMetrics
-);
+router.put('/:id/members/:userId/metrics', requirePermission('team:members'), updateTeamMemberMetrics);
 
 export default router;
