@@ -9,7 +9,7 @@ import {
     deleteConversation,
     getChatStats,
 } from '../controllers/chatController.js';
-import { authenticate } from '../middlewares/auth.js';
+import { requireAuth } from '../middlewares/auth.js';
 
 const router = express.Router();
 
@@ -18,12 +18,12 @@ router.post('/message', createMessage);
 router.post('/tool-usage', recordToolUsage);
 
 // Rutas protegidas (requieren autenticación)
-router.post('/conversations', authenticate, createOrGetConversation);
-router.get('/conversations', authenticate, getUserConversations);
-router.get('/conversations/:conversationId/messages', authenticate, getConversationMessages);
-router.patch('/conversations/:conversationId/title', authenticate, updateConversationTitle);
-router.delete('/conversations/:conversationId', authenticate, deleteConversation);
-router.get('/stats', authenticate, getChatStats);
+router.post('/conversations', requireAuth, createOrGetConversation);
+router.get('/conversations', requireAuth, getUserConversations);
+router.get('/conversations/:conversationId/messages', requireAuth, getConversationMessages);
+router.patch('/conversations/:conversationId/title', requireAuth, updateConversationTitle);
+router.delete('/conversations/:conversationId', requireAuth, deleteConversation);
+router.get('/stats', requireAuth, getChatStats);
 
 export default router;
 
