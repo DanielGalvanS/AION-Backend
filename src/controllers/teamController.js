@@ -53,8 +53,9 @@ export async function listTeams(req, res) {
     } catch (error) {
         console.error('Error listing teams:', error);
         res.status(500).json({
-            message: 'Error al listar equipos',
-            error: 'INTERNAL_SERVER_ERROR'
+            message: error.message || 'Error al listar equipos',
+            error: 'INTERNAL_SERVER_ERROR',
+            details: error.toString()
         });
     }
 }

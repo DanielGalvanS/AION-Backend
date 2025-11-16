@@ -82,11 +82,18 @@ stages:
           - script: |
               export FLYCTL_INSTALL="$HOME/.fly"
               export PATH="$FLYCTL_INSTALL/bin:$PATH"
-              
+
               flyctl secrets set \
                 SUPABASE_DB_URL="$(SUPABASE_DB_URL_DEV)" \
-                SUPABASE_URL="https://dnsuaqttyunyvgrmqqae.supabase.co" \
+                SUPABASE_URL="$(SUPABASE_DEV_URL)" \
                 SUPABASE_ANON_KEY="$(SUPABASE_DEV_ANON_KEY)" \
+                SUPABASE_SERVICE_ROLE_KEY="$(SUPABASE_DEV_SERVICE_ROLE_KEY)" \
+                OPENAI_API_KEY="$(OPENAI_API_KEY)" \
+                OPENAI_BASE_URL="$(OPENAI_BASE_URL)" \
+                OPENAI_MODEL="$(OPENAI_MODEL)" \
+                LOGGING_ENDPOINT="$(LOGGING_ENDPOINT)" \
+                LOGGING_APP_ID="$(LOGGING_APP_ID)" \
+                LOGGING_API_KEY="$(LOGGING_API_KEY)" \
                 --app aion-dev-backend
             displayName: "Configure Fly.io Secrets (Dev)"
             env:
@@ -148,9 +155,37 @@ stages:
                     DB_POOL_ACQUIRE: 90000
                     DB_POOL_IDLE: 20000
 
-                # Deploy a Fly.io
+                # Instalar flyctl
                 - script: |
                     curl -L https://fly.io/install.sh | sh
+                    export FLYCTL_INSTALL="$HOME/.fly"
+                    export PATH="$FLYCTL_INSTALL/bin:$PATH"
+                    echo "##vso[task.setvariable variable=PATH]$FLYCTL_INSTALL/bin:$PATH"
+                  displayName: "Install Fly.io CLI"
+
+                # Configurar secrets en Fly.io
+                - script: |
+                    export FLYCTL_INSTALL="$HOME/.fly"
+                    export PATH="$FLYCTL_INSTALL/bin:$PATH"
+
+                    flyctl secrets set \
+                      SUPABASE_DB_URL="$(SUPABASE_DB_URL_QA)" \
+                      SUPABASE_URL="$(SUPABASE_QA_URL)" \
+                      SUPABASE_ANON_KEY="$(SUPABASE_QA_ANON_KEY)" \
+                      SUPABASE_SERVICE_ROLE_KEY="$(SUPABASE_QA_SERVICE_ROLE_KEY)" \
+                      OPENAI_API_KEY="$(OPENAI_API_KEY)" \
+                      OPENAI_BASE_URL="$(OPENAI_BASE_URL)" \
+                      OPENAI_MODEL="$(OPENAI_MODEL)" \
+                      LOGGING_ENDPOINT="$(LOGGING_ENDPOINT)" \
+                      LOGGING_APP_ID="$(LOGGING_APP_ID)" \
+                      LOGGING_API_KEY="$(LOGGING_API_KEY)" \
+                      --app aion-qa-backend
+                  displayName: "Configure Fly.io Secrets (QA)"
+                  env:
+                    FLY_API_TOKEN: $(FLY_API_TOKEN)
+
+                # Deploy a Fly.io
+                - script: |
                     export FLYCTL_INSTALL="$HOME/.fly"
                     export PATH="$FLYCTL_INSTALL/bin:$PATH"
                     flyctl deploy --config fly.qa.toml --remote-only
@@ -205,9 +240,37 @@ stages:
                     DB_POOL_ACQUIRE: 90000
                     DB_POOL_IDLE: 20000
 
-                # Deploy a Fly.io
+                # Instalar flyctl
                 - script: |
                     curl -L https://fly.io/install.sh | sh
+                    export FLYCTL_INSTALL="$HOME/.fly"
+                    export PATH="$FLYCTL_INSTALL/bin:$PATH"
+                    echo "##vso[task.setvariable variable=PATH]$FLYCTL_INSTALL/bin:$PATH"
+                  displayName: "Install Fly.io CLI"
+
+                # Configurar secrets en Fly.io
+                - script: |
+                    export FLYCTL_INSTALL="$HOME/.fly"
+                    export PATH="$FLYCTL_INSTALL/bin:$PATH"
+
+                    flyctl secrets set \
+                      SUPABASE_DB_URL="$(SUPABASE_DB_URL_PROD)" \
+                      SUPABASE_URL="$(SUPABASE_PROD_URL)" \
+                      SUPABASE_ANON_KEY="$(SUPABASE_PROD_ANON_KEY)" \
+                      SUPABASE_SERVICE_ROLE_KEY="$(SUPABASE_PROD_SERVICE_ROLE_KEY)" \
+                      OPENAI_API_KEY="$(OPENAI_API_KEY)" \
+                      OPENAI_BASE_URL="$(OPENAI_BASE_URL)" \
+                      OPENAI_MODEL="$(OPENAI_MODEL)" \
+                      LOGGING_ENDPOINT="$(LOGGING_ENDPOINT)" \
+                      LOGGING_APP_ID="$(LOGGING_APP_ID)" \
+                      LOGGING_API_KEY="$(LOGGING_API_KEY)" \
+                      --app aion-prod-backend
+                  displayName: "Configure Fly.io Secrets (Prod)"
+                  env:
+                    FLY_API_TOKEN: $(FLY_API_TOKEN)
+
+                # Deploy a Fly.io
+                - script: |
                     export FLYCTL_INSTALL="$HOME/.fly"
                     export PATH="$FLYCTL_INSTALL/bin:$PATH"
                     flyctl deploy --config fly.prod.toml --remote-only
