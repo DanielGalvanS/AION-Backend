@@ -20,7 +20,12 @@ export const ROLE_PERMISSIONS = {
         'users:create',
         'users:edit',
         'users:delete',
-        'users:roles'
+        'users:roles',
+        'tasks:view',
+        'tasks:create',
+        'tasks:edit',
+        'tasks:delete',
+        'tasks:assign'
     ],
     manager: [
         'dashboard:view',
@@ -30,17 +35,24 @@ export const ROLE_PERMISSIONS = {
         'team:view',
         'team:members',
         'config:view',
-        'users:view'
+        'users:view',
+        'tasks:view',
+        'tasks:create',
+        'tasks:edit',
+        'tasks:assign'
     ],
     user: [
         'dashboard:view',
         'logs:view',
         'notifications:view',
-        'team:view'
+        'team:view',
+        'tasks:view',
+        'tasks:create'
     ],
     viewer: [
         'dashboard:view',
-        'notifications:view'
+        'notifications:view',
+        'tasks:view'
     ]
 };
 
