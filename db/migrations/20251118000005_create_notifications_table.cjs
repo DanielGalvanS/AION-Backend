@@ -5,14 +5,19 @@ module.exports = {
   async up(queryInterface, Sequelize) {
     // Crear ENUM para tipos de notificación
     await queryInterface.sequelize.query(`
-      CREATE TYPE notification_type AS ENUM (
-        'task_assigned',
-        'task_updated',
-        'task_completed',
-        'task_deleted',
-        'mention',
-        'system'
-      );
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'notification_type') THEN
+          CREATE TYPE notification_type AS ENUM (
+            'task_assigned',
+            'task_updated',
+            'task_completed',
+            'task_deleted',
+            'mention',
+            'system'
+          );
+        END IF;
+      END$$;
     `);
 
     // Crear tabla de notificaciones

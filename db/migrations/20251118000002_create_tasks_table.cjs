@@ -5,12 +5,22 @@ module.exports = {
   async up(queryInterface, Sequelize) {
     // Crear ENUM para status de tareas
     await queryInterface.sequelize.query(`
-      CREATE TYPE task_status AS ENUM ('pending', 'in_progress', 'completed', 'cancelled');
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'task_status') THEN
+          CREATE TYPE task_status AS ENUM ('pending', 'in_progress', 'completed', 'cancelled');
+        END IF;
+      END$$;
     `);
 
     // Crear ENUM para prioridad de tareas
     await queryInterface.sequelize.query(`
-      CREATE TYPE task_priority AS ENUM ('low', 'medium', 'high', 'urgent');
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'task_priority') THEN
+          CREATE TYPE task_priority AS ENUM ('low', 'medium', 'high', 'urgent');
+        END IF;
+      END$$;
     `);
 
     // Crear tabla de tareas
