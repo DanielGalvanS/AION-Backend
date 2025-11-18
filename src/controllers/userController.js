@@ -434,3 +434,54 @@ export async function activateUser(req, res) {
         });
     }
 }
+
+/**
+ * GET /api/users
+ * Lista usuarios activos (simplificado para dropdowns)
+ */
+export async function listActiveUsers(req, res) {
+    try {
+        if (!adminClient) {
+            return res.status(500).json({
+                message: 'Servicio no disponible: falta configuración de admin',
+                error: 'ADMIN_CLIENT_NOT_CONFIGURED'
+            });
+        }
+
+        // Obtener solo usuarios activos
+        const users = await User.findAll({
+            where: { active: true },
+            attributes: ['id', 'display_name', 'avatar_url', 'role'],
+            order: [['display_name', 'ASC']],
+            limit: 100
+        });
+
+        // Obtener emails de Supabase Auth
+        const { data: authUsers, error: authError } = await adminClient.auth.admin.listUsers();
+
+        if (authError) {
+            console.error('Error fetching auth users for emails:', authError);
+            // Continuar sin emails si falla
+        }
+
+        const authUsersMap = new Map(authUsers?.users?.map(u => [u.id, u]) || []);
+
+        const usersWithEmails = users.map(user => ({
+            id: user.id,
+            email: authUsersMap.get(user.id)?.email || null,
+            display_name: user.display_name,
+            avatar_url: user.avatar_url,
+            role: user.role
+        }));
+
+        res.json({
+            users: usersWithEmails
+        });
+    } catch (error) {
+        console.error('Error listing active users:', error);
+        res.status(500).json({
+            message: error.message || 'Error al listar usuarios',
+            error: 'INTERNAL_SERVER_ERROR'
+        });
+    }
+}
