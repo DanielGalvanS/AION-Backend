@@ -22,7 +22,7 @@ module.exports = {
         status task_status NOT NULL DEFAULT 'pending',
         priority task_priority NOT NULL DEFAULT 'medium',
         assigned_to UUID REFERENCES public.users(id) ON DELETE SET NULL,
-        team_id INTEGER REFERENCES public.teams(id) ON DELETE SET NULL,
+        team_id INTEGER REFERENCES public.team(id) ON DELETE SET NULL,
         due_date TIMESTAMPTZ,
         created_by UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
         created_at TIMESTAMPTZ DEFAULT NOW(),
