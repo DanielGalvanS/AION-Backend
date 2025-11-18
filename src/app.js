@@ -19,6 +19,7 @@ import dashboardRoutes from './routes/dashboard.js';
 import meRoutes from './routes/me.js';
 import adminRoutes from './routes/admin.js';
 import teamsRoutes from './routes/teams.js';
+import usersRoutes from './routes/users.js';
 
 // Nueva ruta IA
 import aiRoutes from './routes/ai.js';
@@ -36,6 +37,7 @@ app.use('/api/health', healthRoutes);
 app.use('/api/me', meRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/teams', teamsRoutes);
+app.use('/api/users', usersRoutes);
 app.use('/api/logs', logsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ai', aiRoutes);
