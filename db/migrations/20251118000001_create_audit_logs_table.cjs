@@ -5,16 +5,21 @@ module.exports = {
   async up(queryInterface, Sequelize) {
     // Crear ENUM para tipos de acción
     await queryInterface.sequelize.query(`
-      CREATE TYPE audit_action_type AS ENUM (
-        'task_created',
-        'task_updated',
-        'task_deleted',
-        'task_assigned',
-        'comment_created',
-        'comment_deleted',
-        'attachment_uploaded',
-        'attachment_deleted'
-      );
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'audit_action_type') THEN
+          CREATE TYPE audit_action_type AS ENUM (
+            'task_created',
+            'task_updated',
+            'task_deleted',
+            'task_assigned',
+            'comment_created',
+            'comment_deleted',
+            'attachment_uploaded',
+            'attachment_deleted'
+          );
+        END IF;
+      END$$;
     `);
 
     // Crear tabla de auditoría
