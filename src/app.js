@@ -26,6 +26,11 @@ import aiRoutes from './routes/ai.js';
 // Ruta de chat
 import chatRoutes from './routes/chat.js';
 
+// Rutas de tasks y notificaciones
+import tasksRoutes from './routes/tasks.js';
+import notificationsRoutes from './routes/notifications.js';
+import attachmentsRoutes from './routes/attachments.js';
+
 // Registrar rutas
 app.use('/api/health', healthRoutes);
 app.use('/api/me', meRoutes);
@@ -38,6 +43,11 @@ app.use('/api/chat', chatRoutes);
 
 import anomalyAnalysisRoutes from './routes/anomalyAnalysis.js';
 app.use('/api/anomalies', anomalyAnalysisRoutes);
+
+// Nuevas rutas de tasks y notificaciones
+app.use('/api/tasks', tasksRoutes);
+app.use('/api/notifications', notificationsRoutes);
+app.use('/api/attachments', attachmentsRoutes);
 
 
 

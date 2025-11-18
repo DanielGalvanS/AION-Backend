@@ -150,6 +150,115 @@ Message.belongsTo(Conversation, { foreignKey: 'conversation_id', as: 'conversati
 Message.hasMany(McpToolUsage, { foreignKey: 'message_id', as: 'toolUsages' });
 McpToolUsage.belongsTo(Message, { foreignKey: 'message_id', as: 'message' });
 
+// Modelos de Tasks y Notificaciones
+export const Task = sequelize.define('tasks', {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    title: { type: DataTypes.TEXT, allowNull: false },
+    description: { type: DataTypes.TEXT },
+    status: { type: DataTypes.ENUM('pending', 'in_progress', 'completed', 'cancelled'), defaultValue: 'pending' },
+    priority: { type: DataTypes.ENUM('low', 'medium', 'high', 'urgent'), defaultValue: 'medium' },
+    assigned_to: { type: DataTypes.UUID },
+    team_id: { type: DataTypes.INTEGER },
+    due_date: { type: DataTypes.DATE },
+    created_by: { type: DataTypes.UUID, allowNull: false },
+    created_at: { type: DataTypes.DATE },
+    updated_at: { type: DataTypes.DATE },
+}, {
+    tableName: 'tasks',
+    timestamps: false,
+});
+
+export const TaskComment = sequelize.define('task_comments', {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    task_id: { type: DataTypes.UUID, allowNull: false },
+    author_id: { type: DataTypes.UUID, allowNull: false },
+    content: { type: DataTypes.TEXT, allowNull: false },
+    created_at: { type: DataTypes.DATE },
+    updated_at: { type: DataTypes.DATE },
+}, {
+    tableName: 'task_comments',
+    timestamps: false,
+});
+
+export const TaskAttachment = sequelize.define('task_attachments', {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    task_id: { type: DataTypes.UUID, allowNull: false },
+    filename: { type: DataTypes.TEXT, allowNull: false },
+    original_name: { type: DataTypes.TEXT, allowNull: false },
+    mime_type: { type: DataTypes.TEXT, allowNull: false },
+    size_bytes: { type: DataTypes.BIGINT, allowNull: false },
+    storage_path: { type: DataTypes.TEXT, allowNull: false },
+    uploaded_by: { type: DataTypes.UUID, allowNull: false },
+    uploaded_at: { type: DataTypes.DATE },
+}, {
+    tableName: 'task_attachments',
+    timestamps: false,
+});
+
+export const Notification = sequelize.define('notifications', {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    user_id: { type: DataTypes.UUID, allowNull: false },
+    type: { type: DataTypes.ENUM('task_assigned', 'task_updated', 'task_completed', 'task_deleted', 'mention', 'system'), allowNull: false },
+    title: { type: DataTypes.TEXT, allowNull: false },
+    description: { type: DataTypes.TEXT },
+    read: { type: DataTypes.BOOLEAN, defaultValue: false },
+    archived: { type: DataTypes.BOOLEAN, defaultValue: false },
+    related_entity_type: { type: DataTypes.STRING(50) },
+    related_entity_id: { type: DataTypes.UUID },
+    metadata: { type: DataTypes.JSONB },
+    created_at: { type: DataTypes.DATE },
+}, {
+    tableName: 'notifications',
+    timestamps: false,
+});
+
+export const AuditLog = sequelize.define('audit_logs', {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    user_id: { type: DataTypes.UUID, allowNull: false },
+    action: { type: DataTypes.ENUM('task_created', 'task_updated', 'task_deleted', 'task_assigned', 'comment_created', 'comment_deleted', 'attachment_uploaded', 'attachment_deleted'), allowNull: false },
+    entity_type: { type: DataTypes.STRING(50), allowNull: false },
+    entity_id: { type: DataTypes.UUID },
+    entity_title: { type: DataTypes.TEXT },
+    old_values: { type: DataTypes.JSONB },
+    new_values: { type: DataTypes.JSONB },
+    ip_address: { type: DataTypes.STRING(45) },
+    user_agent: { type: DataTypes.TEXT },
+    created_at: { type: DataTypes.DATE },
+}, {
+    tableName: 'audit_logs',
+    timestamps: false,
+});
+
+// Asociaciones de Tasks
+User.hasMany(Task, { foreignKey: 'assigned_to', as: 'assignedTasks' });
+Task.belongsTo(User, { foreignKey: 'assigned_to', as: 'assignee' });
+
+User.hasMany(Task, { foreignKey: 'created_by', as: 'createdTasks' });
+Task.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
+
+Team.hasMany(Task, { foreignKey: 'team_id', as: 'tasks' });
+Task.belongsTo(Team, { foreignKey: 'team_id', as: 'team' });
+
+Task.hasMany(TaskComment, { foreignKey: 'task_id', as: 'comments' });
+TaskComment.belongsTo(Task, { foreignKey: 'task_id', as: 'task' });
+
+Task.hasMany(TaskAttachment, { foreignKey: 'task_id', as: 'attachments' });
+TaskAttachment.belongsTo(Task, { foreignKey: 'task_id', as: 'task' });
+
+User.hasMany(TaskComment, { foreignKey: 'author_id', as: 'comments' });
+TaskComment.belongsTo(User, { foreignKey: 'author_id', as: 'author' });
+
+User.hasMany(TaskAttachment, { foreignKey: 'uploaded_by', as: 'uploadedAttachments' });
+TaskAttachment.belongsTo(User, { foreignKey: 'uploaded_by', as: 'uploader' });
+
+// Asociaciones de Notificaciones
+User.hasMany(Notification, { foreignKey: 'user_id', as: 'notifications' });
+Notification.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+// Asociaciones de Auditoría
+User.hasMany(AuditLog, { foreignKey: 'user_id', as: 'auditLogs' });
+AuditLog.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
 export async function testConnection() {
     await sequelize.authenticate();
 }
