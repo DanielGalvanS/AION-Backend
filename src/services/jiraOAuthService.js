@@ -1,0 +1,257 @@
+import axios from 'axios';
+import crypto from 'crypto';
+import { encrypt, decrypt } from './cryptoService.js';
+import { IntegrationConfig } from '../models/index.js';
+
+// Configuración OAuth desde .env
+const OAUTH_CLIENT_ID = process.env.JIRA_OAUTH_CLIENT_ID;
+const OAUTH_CLIENT_SECRET = process.env.JIRA_OAUTH_CLIENT_SECRET;
+const OAUTH_CALLBACK_URL = process.env.JIRA_OAUTH_CALLBACK_URL;
+
+const ATLASSIAN_AUTH_URL = 'https://auth.atlassian.com/authorize';
+const ATLASSIAN_TOKEN_URL = 'https://auth.atlassian.com/oauth/token';
+const ATLASSIAN_RESOURCES_URL = 'https://api.atlassian.com/oauth/token/accessible-resources';
+
+// Scopes solo para Jira
+const JIRA_SCOPES = [
+    'read:jira-work',
+    'write:jira-work',
+    'read:jira-user',
+    'offline_access'
+].join(' ');
+
+/**
+ * Genera URL de autorización de Atlassian
+ * @param {string} userId - ID del usuario para vincular después
+ * @returns {string} URL para redirigir al usuario
+ */
+export function getAuthorizationUrl(userId) {
+    // State para CSRF protection (incluye userId para vincular después)
+    const state = Buffer.from(JSON.stringify({
+        userId,
+        nonce: crypto.randomBytes(16).toString('hex'),
+        timestamp: Date.now()
+    })).toString('base64');
+
+    const params = new URLSearchParams({
+        audience: 'api.atlassian.com',
+        client_id: OAUTH_CLIENT_ID,
+        scope: JIRA_SCOPES,
+        redirect_uri: OAUTH_CALLBACK_URL,
+        state,
+        response_type: 'code',
+        prompt: 'consent'
+    });
+
+    return `${ATLASSIAN_AUTH_URL}?${params.toString()}`;
+}
+
+/**
+ * Valida el state (CSRF protection)
+ * @param {string} state - State recibido del callback
+ * @param {string} expectedUserId - ID del usuario esperado
+ * @returns {boolean}
+ */
+export function validateState(state, expectedUserId) {
+    try {
+        const decoded = JSON.parse(Buffer.from(state, 'base64').toString('utf8'));
+
+        // Verificar que el userId coincida
+        if (decoded.userId !== expectedUserId) {
+            return false;
+        }
+
+        // Verificar que no haya expirado (máximo 10 minutos)
+        const tenMinutes = 10 * 60 * 1000;
+        if (Date.now() - decoded.timestamp > tenMinutes) {
+            return false;
+        }
+
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+/**
+ * Intercambia authorization code por access/refresh tokens
+ * @param {string} code - Authorization code de Atlassian
+ * @returns {Promise<Object>} Tokens
+ */
+export async function exchangeCodeForTokens(code) {
+    try {
+        const response = await axios.post(ATLASSIAN_TOKEN_URL, {
+            grant_type: 'authorization_code',
+            client_id: OAUTH_CLIENT_ID,
+            client_secret: OAUTH_CLIENT_SECRET,
+            code,
+            redirect_uri: OAUTH_CALLBACK_URL
+        }, {
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+
+        return {
+            access_token: response.data.access_token,
+            refresh_token: response.data.refresh_token,
+            expires_in: response.data.expires_in, // segundos
+            scope: response.data.scope
+        };
+    } catch (error) {
+        console.error('Error exchanging code for tokens:', error.response?.data || error.message);
+        throw new Error('Failed to exchange authorization code');
+    }
+}
+
+/**
+ * Obtiene los sitios de Atlassian accesibles con el access token
+ * @param {string} accessToken - Access token de OAuth
+ * @returns {Promise<Array>} Lista de sitios accesibles
+ */
+export async function getAccessibleResources(accessToken) {
+    try {
+        const response = await axios.get(ATLASSIAN_RESOURCES_URL, {
+            headers: {
+                'Authorization': `Bearer ${accessToken}`,
+                'Accept': 'application/json'
+            }
+        });
+
+        return response.data.map(site => ({
+            id: site.id,
+            url: site.url,
+            name: site.name,
+            scopes: site.scopes,
+            avatarUrl: site.avatarUrl
+        }));
+    } catch (error) {
+        console.error('Error getting accessible resources:', error.response?.data || error.message);
+        throw new Error('Failed to get accessible Jira sites');
+    }
+}
+
+/**
+ * Renueva el access token usando refresh token
+ * @param {string} refreshToken - Refresh token encriptado
+ * @returns {Promise<Object>} Nuevos tokens
+ */
+export async function refreshAccessToken(refreshToken) {
+    try {
+        const decryptedRefreshToken = decrypt(refreshToken);
+
+        const response = await axios.post(ATLASSIAN_TOKEN_URL, {
+            grant_type: 'refresh_token',
+            client_id: OAUTH_CLIENT_ID,
+            client_secret: OAUTH_CLIENT_SECRET,
+            refresh_token: decryptedRefreshToken
+        }, {
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+
+        return {
+            access_token: response.data.access_token,
+            refresh_token: response.data.refresh_token || decryptedRefreshToken, // A veces no devuelve nuevo refresh
+            expires_in: response.data.expires_in
+        };
+    } catch (error) {
+        console.error('Error refreshing access token:', error.response?.data || error.message);
+        throw new Error('Failed to refresh access token');
+    }
+}
+
+/**
+ * Guarda la configuración OAuth del usuario
+ * @param {string} userId - ID del usuario
+ * @param {Object} tokens - Access y refresh tokens
+ * @param {Object} site - Sitio de Jira seleccionado
+ * @returns {Promise<Object>} Configuración guardada
+ */
+export async function saveOAuthConfig(userId, tokens, site) {
+    try {
+        const expiresAt = new Date(Date.now() + tokens.expires_in * 1000);
+
+        const config = {
+            auth_type: 'oauth',
+            access_token: encrypt(tokens.access_token),
+            refresh_token: encrypt(tokens.refresh_token),
+            expires_at: expiresAt.toISOString(),
+            site_id: site.id,
+            site_url: site.url,
+            site_name: site.name,
+            scopes: tokens.scope
+        };
+
+        const [integration, created] = await IntegrationConfig.upsert({
+            user_id: userId,
+            integration_type: 'jira',
+            config,
+            status: 'active',
+            last_sync_at: new Date()
+        }, {
+            conflictFields: ['user_id', 'integration_type'],
+            returning: true
+        });
+
+        return {
+            created,
+            integration: {
+                id: integration.id,
+                site_name: site.name,
+                site_url: site.url,
+                status: integration.status
+            }
+        };
+    } catch (error) {
+        console.error('Error saving OAuth config:', error);
+        throw new Error('Failed to save Jira OAuth configuration');
+    }
+}
+
+/**
+ * Obtiene un access token válido (renovándolo si expiró)
+ * @param {Object} integration - IntegrationConfig del usuario
+ * @returns {Promise<string>} Access token válido
+ */
+export async function getValidAccessToken(integration) {
+    try {
+        const config = integration.config;
+        const expiresAt = new Date(config.expires_at);
+
+        // Si el token todavía es válido (con 5 min de margen)
+        const fiveMinutes = 5 * 60 * 1000;
+        if (Date.now() < expiresAt.getTime() - fiveMinutes) {
+            return decrypt(config.access_token);
+        }
+
+        // Token expirado, renovar
+        console.log(`♻️  Renovando access token para usuario ${integration.user_id}`);
+
+        const newTokens = await refreshAccessToken(config.refresh_token);
+
+        // Actualizar en BD
+        const newExpiresAt = new Date(Date.now() + newTokens.expires_in * 1000);
+        config.access_token = encrypt(newTokens.access_token);
+        config.refresh_token = encrypt(newTokens.refresh_token);
+        config.expires_at = newExpiresAt.toISOString();
+
+        await integration.update({
+            config,
+            last_sync_at: new Date()
+        });
+
+        return newTokens.access_token;
+    } catch (error) {
+        console.error('Error getting valid access token:', error);
+
+        // Marcar integración como error
+        await integration.update({
+            status: 'error',
+            error_message: 'Failed to refresh access token. Please reconnect.'
+        });
+
+        throw new Error('Authentication expired. Please reconnect your Jira account.');
+    }
+}

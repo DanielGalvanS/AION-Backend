@@ -1,0 +1,318 @@
+import axios from 'axios';
+
+const JIRA_HOST = process.env.JIRA_HOST;
+const JIRA_EMAIL = process.env.JIRA_EMAIL;
+const JIRA_API_TOKEN = process.env.JIRA_API_TOKEN;
+const JIRA_API_VERSION = process.env.JIRA_API_VERSION || '3';
+
+// Verificar configuración
+if (!JIRA_HOST || !JIRA_EMAIL || !JIRA_API_TOKEN) {
+    console.warn('⚠️  Jira no configurado. Define JIRA_HOST, JIRA_EMAIL y JIRA_API_TOKEN en .env');
+}
+
+// Cliente autenticado de Jira
+const jiraClient = axios.create({
+    baseURL: `${JIRA_HOST}/rest/api/${JIRA_API_VERSION}`,
+    auth: {
+        username: JIRA_EMAIL,
+        password: JIRA_API_TOKEN
+    },
+    headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json'
+    },
+    timeout: 10000 // 10 segundos
+});
+
+/**
+ * Test de conexión con Jira
+ */
+export async function testConnection() {
+    try {
+        const response = await jiraClient.get('/myself');
+        return {
+            success: true,
+            user: {
+                accountId: response.data.accountId,
+                email: response.data.emailAddress,
+                displayName: response.data.displayName
+            }
+        };
+    } catch (error) {
+        console.error('Error testing Jira connection:', error.message);
+        throw new Error(`No se pudo conectar a Jira: ${error.message}`);
+    }
+}
+
+/**
+ * Lista todos los proyectos disponibles
+ */
+export async function listProjects() {
+    try {
+        const response = await jiraClient.get('/project', {
+            params: {
+                expand: 'description,lead'
+            }
+        });
+
+        return response.data.map(project => ({
+            id: project.id,
+            key: project.key,
+            name: project.name,
+            description: project.description || null,
+            projectTypeKey: project.projectTypeKey,
+            lead: {
+                accountId: project.lead.accountId,
+                displayName: project.lead.displayName
+            }
+        }));
+    } catch (error) {
+        console.error('Error listing projects:', error.message);
+        throw new Error(`Error al listar proyectos: ${error.message}`);
+    }
+}
+
+/**
+ * Obtiene información de un proyecto específico
+ */
+export async function getProject(projectKey) {
+    try {
+        const response = await jiraClient.get(`/project/${projectKey}`, {
+            params: {
+                expand: 'description,lead,issueTypes'
+            }
+        });
+
+        return {
+            id: response.data.id,
+            key: response.data.key,
+            name: response.data.name,
+            description: response.data.description || null,
+            projectTypeKey: response.data.projectTypeKey,
+            lead: {
+                accountId: response.data.lead.accountId,
+                displayName: response.data.lead.displayName
+            },
+            issueTypes: response.data.issueTypes.map(it => ({
+                id: it.id,
+                name: it.name,
+                description: it.description
+            }))
+        };
+    } catch (error) {
+        if (error.response?.status === 404) {
+            throw new Error(`Proyecto ${projectKey} no encontrado`);
+        }
+        console.error('Error getting project:', error.message);
+        throw new Error(`Error al obtener proyecto: ${error.message}`);
+    }
+}
+
+/**
+ * Busca issues usando JQL (Jira Query Language)
+ * @param {string} jql - Query en formato JQL
+ * @param {array} fields - Campos a retornar (vacío = todos)
+ * @param {number} maxResults - Máximo de resultados
+ * @param {number} startAt - Paginación offset
+ */
+export async function searchIssues(jql, fields = [], maxResults = 50, startAt = 0) {
+    try {
+        // Si no hay JQL, buscar todos ordenados por creación
+        const finalJql = jql || 'order by created DESC';
+
+        console.log('Searching with JQL:', finalJql);
+
+        // Campos por defecto si no se especifican
+        const defaultFields = [
+            'summary',
+            'status',
+            'priority',
+            'assignee',
+            'reporter',
+            'created',
+            'updated',
+            'issuetype',
+            'description'
+        ];
+
+        const params = {
+            jql: finalJql,
+            maxResults,
+            startAt,
+            fields: fields.length > 0 ? fields.join(',') : defaultFields.join(',')
+        };
+
+        const response = await jiraClient.get('/search/jql', { params });
+
+        return {
+            total: response.data.total,
+            startAt: response.data.startAt,
+            maxResults: response.data.maxResults,
+            issues: response.data.issues.map(issue => ({
+                id: issue.id,
+                key: issue.key,
+                self: issue.self,
+                fields: issue.fields
+            }))
+        };
+    } catch (error) {
+        console.error('Error searching issues:', error.message);
+        console.error('Status code:', error.response?.status);
+        console.error('Response data:', error.response?.data);
+        throw new Error(`Error al buscar issues: ${error.message}`);
+    }
+}
+
+/**
+ * Obtiene un issue específico por su key
+ */
+export async function getIssue(issueKey) {
+    try {
+        const response = await jiraClient.get(`/issue/${issueKey}`);
+
+        return {
+            id: response.data.id,
+            key: response.data.key,
+            self: response.data.self,
+            fields: response.data.fields
+        };
+    } catch (error) {
+        if (error.response?.status === 404) {
+            throw new Error(`Issue ${issueKey} no encontrado`);
+        }
+        console.error('Error getting issue:', error.message);
+        throw new Error(`Error al obtener issue: ${error.message}`);
+    }
+}
+
+/**
+ * Crea un nuevo issue en Jira
+ * @param {object} issueData - Datos del issue según formato Jira
+ */
+export async function createIssue(issueData) {
+    try {
+        const response = await jiraClient.post('/issue', issueData);
+
+        return {
+            id: response.data.id,
+            key: response.data.key,
+            self: response.data.self
+        };
+    } catch (error) {
+        console.error('Error creating issue:', error.response?.data || error.message);
+        const errorMessage = error.response?.data?.errors
+            ? JSON.stringify(error.response.data.errors)
+            : error.message;
+        throw new Error(`Error al crear issue: ${errorMessage}`);
+    }
+}
+
+/**
+ * Actualiza un issue existente
+ * @param {string} issueKey - Key del issue (ej: PROJ-123)
+ * @param {object} updateData - Datos a actualizar en formato Jira
+ */
+export async function updateIssue(issueKey, updateData) {
+    try {
+        await jiraClient.put(`/issue/${issueKey}`, updateData);
+        return { success: true, key: issueKey };
+    } catch (error) {
+        console.error('Error updating issue:', error.response?.data || error.message);
+        const errorMessage = error.response?.data?.errors
+            ? JSON.stringify(error.response.data.errors)
+            : error.message;
+        throw new Error(`Error al actualizar issue: ${errorMessage}`);
+    }
+}
+
+/**
+ * Agrega un comentario a un issue
+ */
+export async function addComment(issueKey, comment) {
+    try {
+        const response = await jiraClient.post(`/issue/${issueKey}/comment`, {
+            body: comment
+        });
+
+        return {
+            id: response.data.id,
+            created: response.data.created,
+            author: response.data.author.displayName
+        };
+    } catch (error) {
+        console.error('Error adding comment:', error.message);
+        throw new Error(`Error al agregar comentario: ${error.message}`);
+    }
+}
+
+/**
+ * Obtiene tipos de issue disponibles para un proyecto
+ */
+export async function getIssueTypes(projectKey) {
+    try {
+        const project = await getProject(projectKey);
+        return project.issueTypes;
+    } catch (error) {
+        throw error;
+    }
+}
+
+/**
+ * Obtiene todos los statuses disponibles
+ */
+export async function getStatuses() {
+    try {
+        const response = await jiraClient.get('/status');
+        return response.data.map(status => ({
+            id: status.id,
+            name: status.name,
+            description: status.description,
+            category: status.statusCategory.name
+        }));
+    } catch (error) {
+        console.error('Error getting statuses:', error.message);
+        throw new Error(`Error al obtener statuses: ${error.message}`);
+    }
+}
+
+/**
+ * Obtiene todas las prioridades disponibles
+ */
+export async function getPriorities() {
+    try {
+        const response = await jiraClient.get('/priority');
+        return response.data.map(priority => ({
+            id: priority.id,
+            name: priority.name,
+            description: priority.description
+        }));
+    } catch (error) {
+        console.error('Error getting priorities:', error.message);
+        throw new Error(`Error al obtener prioridades: ${error.message}`);
+    }
+}
+
+/**
+ * Obtiene usuarios que pueden ser asignados a un proyecto
+ */
+export async function getAssignableUsers(projectKey, query = '') {
+    try {
+        const response = await jiraClient.get('/user/assignable/search', {
+            params: {
+                project: projectKey,
+                query,
+                maxResults: 50
+            }
+        });
+
+        return response.data.map(user => ({
+            accountId: user.accountId,
+            displayName: user.displayName,
+            emailAddress: user.emailAddress,
+            active: user.active
+        }));
+    } catch (error) {
+        console.error('Error getting assignable users:', error.message);
+        throw new Error(`Error al obtener usuarios: ${error.message}`);
+    }
+}

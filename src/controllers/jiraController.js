@@ -1,0 +1,404 @@
+import * as jiraService from '../services/jiraService.js';
+
+/**
+ * GET /api/jira/test
+ * Test de conexión con Jira
+ */
+export async function testConnection(req, res) {
+    try {
+        // Usar cliente inyectado por middleware (usuario o global)
+        const response = await req.jiraClient.get('/myself');
+
+        res.json({
+            message: '✅ Conexión exitosa con Jira',
+            success: true,
+            source: req.jiraSource, // 'user' o 'global'
+            user: {
+                accountId: response.data.accountId,
+                email: response.data.emailAddress,
+                displayName: response.data.displayName
+            }
+        });
+    } catch (error) {
+        console.error('Error testing Jira connection:', error);
+        res.status(500).json({
+            message: 'Error al conectar con Jira',
+            error: error.message
+        });
+    }
+}
+
+/**
+ * GET /api/jira/projects
+ * Lista todos los proyectos
+ */
+export async function listProjects(req, res) {
+    try {
+        // Usar cliente inyectado por middleware
+        const response = await req.jiraClient.get('/project', {
+            params: {
+                expand: 'description,lead'
+            }
+        });
+
+        const projects = response.data.map(project => ({
+            id: project.id,
+            key: project.key,
+            name: project.name,
+            description: project.description || null,
+            projectTypeKey: project.projectTypeKey,
+            lead: {
+                accountId: project.lead.accountId,
+                displayName: project.lead.displayName
+            }
+        }));
+
+        res.json({ projects, source: req.jiraSource });
+    } catch (error) {
+        console.error('Error listing projects:', error);
+        res.status(500).json({
+            message: 'Error al listar proyectos',
+            error: error.message
+        });
+    }
+}
+
+/**
+ * GET /api/jira/projects/:key
+ * Obtiene información de un proyecto específico
+ */
+export async function getProject(req, res) {
+    try {
+        const { key } = req.params;
+        const project = await jiraService.getProject(key);
+        res.json({ project });
+    } catch (error) {
+        console.error('Error getting project:', error);
+        const status = error.message.includes('no encontrado') ? 404 : 500;
+        res.status(status).json({
+            message: 'Error al obtener proyecto',
+            error: error.message
+        });
+    }
+}
+
+/**
+ * GET /api/jira/issues
+ * Busca issues usando JQL
+ * Query params:
+ * - jql: Query en formato JQL (opcional)
+ * - projectKey: Filtrar por proyecto (opcional)
+ * - status: Filtrar por estado (opcional)
+ * - assignee: Filtrar por asignado (opcional)
+ * - issueType: Filtrar por tipo (opcional)
+ * - maxResults: Límite de resultados (default: 50)
+ * - startAt: Offset para paginación (default: 0)
+ */
+export async function searchIssues(req, res) {
+    try {
+        const {
+            jql,
+            projectKey,
+            status,
+            assignee,
+            issueType,
+            maxResults = 50,
+            startAt = 0
+        } = req.query;
+
+        // Construir JQL si no se proporciona directamente
+        let finalJql = jql;
+        if (!finalJql) {
+            const conditions = [];
+            if (projectKey) conditions.push(`project = ${projectKey}`);
+            if (status) conditions.push(`status = "${status}"`);
+            if (assignee) {
+                if (assignee === 'currentUser()') {
+                    conditions.push('assignee = currentUser()');
+                } else if (assignee === 'unassigned') {
+                    conditions.push('assignee is EMPTY');
+                } else {
+                    conditions.push(`assignee = ${assignee}`);
+                }
+            }
+            if (issueType) conditions.push(`type = "${issueType}"`);
+
+            finalJql = conditions.length > 0
+                ? conditions.join(' AND ')
+                : 'ORDER BY created DESC';
+        }
+
+        const result = await jiraService.searchIssues(
+            finalJql,
+            [],
+            parseInt(maxResults),
+            parseInt(startAt)
+        );
+
+        res.json(result);
+    } catch (error) {
+        console.error('Error searching issues:', error);
+        res.status(500).json({
+            message: 'Error al buscar issues',
+            error: error.message
+        });
+    }
+}
+
+/**
+ * GET /api/jira/issues/:key
+ * Obtiene un issue específico
+ */
+export async function getIssue(req, res) {
+    try {
+        const { key } = req.params;
+        const issue = await jiraService.getIssue(key);
+        res.json({ issue });
+    } catch (error) {
+        console.error('Error getting issue:', error);
+        const status = error.message.includes('no encontrado') ? 404 : 500;
+        res.status(status).json({
+            message: 'Error al obtener issue',
+            error: error.message
+        });
+    }
+}
+
+/**
+ * POST /api/jira/issues
+ * Crea un nuevo issue
+ * Body esperado:
+ * {
+ *   projectKey: "PROJ",
+ *   summary: "Título del issue",
+ *   description: "Descripción",
+ *   issueType: "Task|Bug|Story",
+ *   priority: "High|Medium|Low" (opcional),
+ *   assignee: "accountId" (opcional)
+ * }
+ */
+export async function createIssue(req, res) {
+    try {
+        const {
+            projectKey,
+            summary,
+            description,
+            issueType = 'Task',
+            priority,
+            assignee
+        } = req.body;
+
+        // Validaciones
+        if (!projectKey || !summary) {
+            return res.status(400).json({
+                message: 'projectKey y summary son requeridos',
+                error: 'VALIDATION_ERROR'
+            });
+        }
+
+        // Construir objeto para Jira API
+        const issueData = {
+            fields: {
+                project: { key: projectKey },
+                summary,
+                issuetype: { name: issueType }
+            }
+        };
+
+        if (description) {
+            issueData.fields.description = {
+                type: 'doc',
+                version: 1,
+                content: [
+                    {
+                        type: 'paragraph',
+                        content: [
+                            {
+                                type: 'text',
+                                text: description
+                            }
+                        ]
+                    }
+                ]
+            };
+        }
+
+        if (priority) {
+            issueData.fields.priority = { name: priority };
+        }
+
+        if (assignee) {
+            issueData.fields.assignee = { accountId: assignee };
+        }
+
+        const result = await jiraService.createIssue(issueData);
+
+        res.status(201).json({
+            message: `✅ Issue ${result.key} creado exitosamente`,
+            issue: result
+        });
+    } catch (error) {
+        console.error('Error creating issue:', error);
+        res.status(500).json({
+            message: 'Error al crear issue',
+            error: error.message
+        });
+    }
+}
+
+/**
+ * PUT /api/jira/issues/:key
+ * Actualiza un issue existente
+ * Body esperado:
+ * {
+ *   summary: "Nuevo título" (opcional),
+ *   description: "Nueva descripción" (opcional),
+ *   status: "In Progress" (opcional),
+ *   priority: "High" (opcional),
+ *   assignee: "accountId" (opcional)
+ * }
+ */
+export async function updateIssue(req, res) {
+    try {
+        const { key } = req.params;
+        const {
+            summary,
+            description,
+            priority,
+            assignee
+        } = req.body;
+
+        // Construir objeto de actualización
+        const updateData = { fields: {} };
+
+        if (summary) {
+            updateData.fields.summary = summary;
+        }
+
+        if (description) {
+            updateData.fields.description = {
+                type: 'doc',
+                version: 1,
+                content: [
+                    {
+                        type: 'paragraph',
+                        content: [
+                            {
+                                type: 'text',
+                                text: description
+                            }
+                        ]
+                    }
+                ]
+            };
+        }
+
+        if (priority) {
+            updateData.fields.priority = { name: priority };
+        }
+
+        if (assignee !== undefined) {
+            updateData.fields.assignee = assignee ? { accountId: assignee } : null;
+        }
+
+        const result = await jiraService.updateIssue(key, updateData);
+
+        res.json({
+            message: `✅ Issue ${key} actualizado exitosamente`,
+            ...result
+        });
+    } catch (error) {
+        console.error('Error updating issue:', error);
+        res.status(500).json({
+            message: 'Error al actualizar issue',
+            error: error.message
+        });
+    }
+}
+
+/**
+ * POST /api/jira/issues/:key/comment
+ * Agrega un comentario a un issue
+ */
+export async function addComment(req, res) {
+    try {
+        const { key } = req.params;
+        const { comment } = req.body;
+
+        if (!comment) {
+            return res.status(400).json({
+                message: 'comment es requerido',
+                error: 'VALIDATION_ERROR'
+            });
+        }
+
+        const result = await jiraService.addComment(key, comment);
+
+        res.status(201).json({
+            message: '✅ Comentario agregado exitosamente',
+            comment: result
+        });
+    } catch (error) {
+        console.error('Error adding comment:', error);
+        res.status(500).json({
+            message: 'Error al agregar comentario',
+            error: error.message
+        });
+    }
+}
+
+/**
+ * GET /api/jira/metadata
+ * Obtiene metadata útil (statuses, priorities, etc)
+ * Query params:
+ * - projectKey: Para obtener issue types del proyecto (opcional)
+ */
+export async function getMetadata(req, res) {
+    try {
+        const { projectKey } = req.query;
+
+        const metadata = {
+            statuses: await jiraService.getStatuses(),
+            priorities: await jiraService.getPriorities()
+        };
+
+        if (projectKey) {
+            metadata.issueTypes = await jiraService.getIssueTypes(projectKey);
+            metadata.assignableUsers = await jiraService.getAssignableUsers(projectKey);
+        }
+
+        res.json(metadata);
+    } catch (error) {
+        console.error('Error getting metadata:', error);
+        res.status(500).json({
+            message: 'Error al obtener metadata',
+            error: error.message
+        });
+    }
+}
+
+/**
+ * GET /api/jira/users/assignable
+ * Obtiene usuarios asignables para un proyecto
+ */
+export async function getAssignableUsers(req, res) {
+    try {
+        const { projectKey, query = '' } = req.query;
+
+        if (!projectKey) {
+            return res.status(400).json({
+                message: 'projectKey es requerido',
+                error: 'VALIDATION_ERROR'
+            });
+        }
+
+        const users = await jiraService.getAssignableUsers(projectKey, query);
+        res.json({ users });
+    } catch (error) {
+        console.error('Error getting assignable users:', error);
+        res.status(500).json({
+            message: 'Error al obtener usuarios',
+            error: error.message
+        });
+    }
+}
