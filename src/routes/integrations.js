@@ -7,7 +7,6 @@ import {
     deleteJiraConfig,
     testJiraConnection,
     connectJira,
-    connectJiraTest,
     jiraCallback
 } from '../controllers/integrationController.js';
 
@@ -21,7 +20,6 @@ const router = express.Router();
 // Jira Integration - OAuth 2.0
 // Nota: /callback NO requiere auth porque el userId viene en el state parameter
 router.get('/jira/connect', requireAuth, attachAppUser, connectJira);     // Inicia OAuth (requiere auth)
-router.get('/jira/connect-test', connectJiraTest);                         // Testing (sin auth, solo dev)
 router.get('/jira/callback', jiraCallback);                                // Callback (sin auth, usa state)
 
 // Aplicar auth middlewares para el resto de rutas

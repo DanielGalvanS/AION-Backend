@@ -50,7 +50,7 @@ export async function injectJiraAuth(req, res, next) {
                 const accessToken = await jiraOAuthService.getValidAccessToken(userIntegration);
 
                 jiraClient = axios.create({
-                    baseURL: `https://${config.site_url.replace('https://', '')}/rest/api/${JIRA_API_VERSION}`,
+                    baseURL: `https://api.atlassian.com/ex/jira/${config.site_id}/rest/api/${JIRA_API_VERSION}`,
                     headers: {
                         'Authorization': `Bearer ${accessToken}`,
                         'Accept': 'application/json',
