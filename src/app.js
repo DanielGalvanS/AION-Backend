@@ -34,6 +34,7 @@ import attachmentsRoutes from './routes/attachments.js';
 
 // Integración con Jira
 import jiraRoutes from './routes/jira.js';
+import integrationsRoutes from './routes/integrations.js';
 
 // Registrar rutas
 app.use('/api/health', healthRoutes);
@@ -56,6 +57,7 @@ app.use('/api/attachments', attachmentsRoutes);
 
 // Integración Jira
 app.use('/api/jira', jiraRoutes);
+app.use('/api/integrations', integrationsRoutes);
 
 
 

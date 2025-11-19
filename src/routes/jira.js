@@ -1,6 +1,7 @@
 import express from 'express';
 import { requireAuth } from '../middlewares/auth.js';
 import { attachAppUser } from '../middlewares/attachAppUser.js';
+import { injectJiraAuth } from '../middlewares/jiraAuth.js';
 import {
     testConnection,
     listProjects,
@@ -18,13 +19,15 @@ const router = express.Router();
 
 /**
  * Rutas de integración con Jira
- * TEMPORALMENTE SIN AUTH PARA TESTING
+ * Sistema DUAL: Usa config de usuario o global como fallback
  */
 
 // Aplicar auth middlewares
-// TODO: Descomentar después de testing
 router.use(requireAuth);
 router.use(attachAppUser);
+
+// Middleware Jira (dual mode: usuario o global)
+router.use(injectJiraAuth);
 
 // Test de conexión
 router.get('/test', testConnection);

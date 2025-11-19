@@ -6,10 +6,18 @@ import * as jiraService from '../services/jiraService.js';
  */
 export async function testConnection(req, res) {
     try {
-        const result = await jiraService.testConnection();
+        // Usar cliente inyectado por middleware (usuario o global)
+        const response = await req.jiraClient.get('/myself');
+
         res.json({
             message: '✅ Conexión exitosa con Jira',
-            ...result
+            success: true,
+            source: req.jiraSource, // 'user' o 'global'
+            user: {
+                accountId: response.data.accountId,
+                email: response.data.emailAddress,
+                displayName: response.data.displayName
+            }
         });
     } catch (error) {
         console.error('Error testing Jira connection:', error);
@@ -26,8 +34,26 @@ export async function testConnection(req, res) {
  */
 export async function listProjects(req, res) {
     try {
-        const projects = await jiraService.listProjects();
-        res.json({ projects });
+        // Usar cliente inyectado por middleware
+        const response = await req.jiraClient.get('/project', {
+            params: {
+                expand: 'description,lead'
+            }
+        });
+
+        const projects = response.data.map(project => ({
+            id: project.id,
+            key: project.key,
+            name: project.name,
+            description: project.description || null,
+            projectTypeKey: project.projectTypeKey,
+            lead: {
+                accountId: project.lead.accountId,
+                displayName: project.lead.displayName
+            }
+        }));
+
+        res.json({ projects, source: req.jiraSource });
     } catch (error) {
         console.error('Error listing projects:', error);
         res.status(500).json({

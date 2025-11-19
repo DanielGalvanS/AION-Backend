@@ -259,6 +259,26 @@ Notification.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 User.hasMany(AuditLog, { foreignKey: 'user_id', as: 'auditLogs' });
 AuditLog.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 
+// Modelo de Configuraciones de Integración
+export const IntegrationConfig = sequelize.define('integration_configs', {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    user_id: { type: DataTypes.UUID, allowNull: false },
+    integration_type: { type: DataTypes.STRING(50), allowNull: false },
+    config: { type: DataTypes.JSONB, allowNull: false },
+    status: { type: DataTypes.STRING(20), defaultValue: 'active' },
+    last_sync_at: { type: DataTypes.DATE },
+    error_message: { type: DataTypes.TEXT },
+    created_at: { type: DataTypes.DATE },
+    updated_at: { type: DataTypes.DATE },
+}, {
+    tableName: 'integration_configs',
+    timestamps: false,
+});
+
+// Asociaciones de IntegrationConfig
+User.hasMany(IntegrationConfig, { foreignKey: 'user_id', as: 'integrations' });
+IntegrationConfig.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
 export async function testConnection() {
     await sequelize.authenticate();
 }
