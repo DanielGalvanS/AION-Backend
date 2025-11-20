@@ -27,9 +27,9 @@ const jiraClient = axios.create({
 /**
  * Test de conexión con Jira
  */
-export async function testConnection() {
+export async function testConnection(client = jiraClient) {
     try {
-        const response = await jiraClient.get('/myself');
+        const response = await client.get('/myself');
         return {
             success: true,
             user: {
@@ -47,9 +47,9 @@ export async function testConnection() {
 /**
  * Lista todos los proyectos disponibles
  */
-export async function listProjects() {
+export async function listProjects(client = jiraClient) {
     try {
-        const response = await jiraClient.get('/project', {
+        const response = await client.get('/project', {
             params: {
                 expand: 'description,lead'
             }
@@ -75,9 +75,9 @@ export async function listProjects() {
 /**
  * Obtiene información de un proyecto específico
  */
-export async function getProject(projectKey) {
+export async function getProject(projectKey, client = jiraClient) {
     try {
-        const response = await jiraClient.get(`/project/${projectKey}`, {
+        const response = await client.get(`/project/${projectKey}`, {
             params: {
                 expand: 'description,lead,issueTypes'
             }
@@ -114,8 +114,9 @@ export async function getProject(projectKey) {
  * @param {array} fields - Campos a retornar (vacío = todos)
  * @param {number} maxResults - Máximo de resultados
  * @param {number} startAt - Paginación offset
+ * @param {object} client - Cliente de Jira
  */
-export async function searchIssues(jql, fields = [], maxResults = 50, startAt = 0) {
+export async function searchIssues(jql, fields = [], maxResults = 50, startAt = 0, client = jiraClient) {
     try {
         // Si no hay JQL, buscar todos ordenados por creación
         const finalJql = jql || 'order by created DESC';
@@ -142,7 +143,7 @@ export async function searchIssues(jql, fields = [], maxResults = 50, startAt = 
             fields: fields.length > 0 ? fields.join(',') : defaultFields.join(',')
         };
 
-        const response = await jiraClient.get('/search/jql', { params });
+        const response = await client.get('/search/jql', { params });
 
         return {
             total: response.data.total,
@@ -166,9 +167,9 @@ export async function searchIssues(jql, fields = [], maxResults = 50, startAt = 
 /**
  * Obtiene un issue específico por su key
  */
-export async function getIssue(issueKey) {
+export async function getIssue(issueKey, client = jiraClient) {
     try {
-        const response = await jiraClient.get(`/issue/${issueKey}`);
+        const response = await client.get(`/issue/${issueKey}`);
 
         return {
             id: response.data.id,
@@ -189,9 +190,9 @@ export async function getIssue(issueKey) {
  * Crea un nuevo issue en Jira
  * @param {object} issueData - Datos del issue según formato Jira
  */
-export async function createIssue(issueData) {
+export async function createIssue(issueData, client = jiraClient) {
     try {
-        const response = await jiraClient.post('/issue', issueData);
+        const response = await client.post('/issue', issueData);
 
         return {
             id: response.data.id,
@@ -212,9 +213,9 @@ export async function createIssue(issueData) {
  * @param {string} issueKey - Key del issue (ej: PROJ-123)
  * @param {object} updateData - Datos a actualizar en formato Jira
  */
-export async function updateIssue(issueKey, updateData) {
+export async function updateIssue(issueKey, updateData, client = jiraClient) {
     try {
-        await jiraClient.put(`/issue/${issueKey}`, updateData);
+        await client.put(`/issue/${issueKey}`, updateData);
         return { success: true, key: issueKey };
     } catch (error) {
         console.error('Error updating issue:', error.response?.data || error.message);
@@ -228,9 +229,9 @@ export async function updateIssue(issueKey, updateData) {
 /**
  * Agrega un comentario a un issue
  */
-export async function addComment(issueKey, comment) {
+export async function addComment(issueKey, comment, client = jiraClient) {
     try {
-        const response = await jiraClient.post(`/issue/${issueKey}/comment`, {
+        const response = await client.post(`/issue/${issueKey}/comment`, {
             body: comment
         });
 
@@ -248,9 +249,9 @@ export async function addComment(issueKey, comment) {
 /**
  * Obtiene tipos de issue disponibles para un proyecto
  */
-export async function getIssueTypes(projectKey) {
+export async function getIssueTypes(projectKey, client = jiraClient) {
     try {
-        const project = await getProject(projectKey);
+        const project = await getProject(projectKey, client);
         return project.issueTypes;
     } catch (error) {
         throw error;
@@ -260,9 +261,9 @@ export async function getIssueTypes(projectKey) {
 /**
  * Obtiene todos los statuses disponibles
  */
-export async function getStatuses() {
+export async function getStatuses(client = jiraClient) {
     try {
-        const response = await jiraClient.get('/status');
+        const response = await client.get('/status');
         return response.data.map(status => ({
             id: status.id,
             name: status.name,
@@ -278,9 +279,9 @@ export async function getStatuses() {
 /**
  * Obtiene todas las prioridades disponibles
  */
-export async function getPriorities() {
+export async function getPriorities(client = jiraClient) {
     try {
-        const response = await jiraClient.get('/priority');
+        const response = await client.get('/priority');
         return response.data.map(priority => ({
             id: priority.id,
             name: priority.name,
@@ -295,9 +296,9 @@ export async function getPriorities() {
 /**
  * Obtiene usuarios que pueden ser asignados a un proyecto
  */
-export async function getAssignableUsers(projectKey, query = '') {
+export async function getAssignableUsers(projectKey, query = '', client = jiraClient) {
     try {
-        const response = await jiraClient.get('/user/assignable/search', {
+        const response = await client.get('/user/assignable/search', {
             params: {
                 project: projectKey,
                 query,

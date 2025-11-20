@@ -70,7 +70,7 @@ export async function listProjects(req, res) {
 export async function getProject(req, res) {
     try {
         const { key } = req.params;
-        const project = await jiraService.getProject(key);
+        const project = await jiraService.getProject(key, req.jiraClient);
         res.json({ project });
     } catch (error) {
         console.error('Error getting project:', error);
@@ -132,7 +132,8 @@ export async function searchIssues(req, res) {
             finalJql,
             [],
             parseInt(maxResults),
-            parseInt(startAt)
+            parseInt(startAt),
+            req.jiraClient
         );
 
         res.json(result);
@@ -152,7 +153,7 @@ export async function searchIssues(req, res) {
 export async function getIssue(req, res) {
     try {
         const { key } = req.params;
-        const issue = await jiraService.getIssue(key);
+        const issue = await jiraService.getIssue(key, req.jiraClient);
         res.json({ issue });
     } catch (error) {
         console.error('Error getting issue:', error);
@@ -231,7 +232,7 @@ export async function createIssue(req, res) {
             issueData.fields.assignee = { accountId: assignee };
         }
 
-        const result = await jiraService.createIssue(issueData);
+        const result = await jiraService.createIssue(issueData, req.jiraClient);
 
         res.status(201).json({
             message: `✅ Issue ${result.key} creado exitosamente`,
@@ -301,7 +302,7 @@ export async function updateIssue(req, res) {
             updateData.fields.assignee = assignee ? { accountId: assignee } : null;
         }
 
-        const result = await jiraService.updateIssue(key, updateData);
+        const result = await jiraService.updateIssue(key, updateData, req.jiraClient);
 
         res.json({
             message: `✅ Issue ${key} actualizado exitosamente`,
@@ -332,7 +333,7 @@ export async function addComment(req, res) {
             });
         }
 
-        const result = await jiraService.addComment(key, comment);
+        const result = await jiraService.addComment(key, comment, req.jiraClient);
 
         res.status(201).json({
             message: '✅ Comentario agregado exitosamente',
@@ -358,13 +359,13 @@ export async function getMetadata(req, res) {
         const { projectKey } = req.query;
 
         const metadata = {
-            statuses: await jiraService.getStatuses(),
-            priorities: await jiraService.getPriorities()
+            statuses: await jiraService.getStatuses(req.jiraClient),
+            priorities: await jiraService.getPriorities(req.jiraClient)
         };
 
         if (projectKey) {
-            metadata.issueTypes = await jiraService.getIssueTypes(projectKey);
-            metadata.assignableUsers = await jiraService.getAssignableUsers(projectKey);
+            metadata.issueTypes = await jiraService.getIssueTypes(projectKey, req.jiraClient);
+            metadata.assignableUsers = await jiraService.getAssignableUsers(projectKey, '', req.jiraClient);
         }
 
         res.json(metadata);
@@ -392,7 +393,7 @@ export async function getAssignableUsers(req, res) {
             });
         }
 
-        const users = await jiraService.getAssignableUsers(projectKey, query);
+        const users = await jiraService.getAssignableUsers(projectKey, query, req.jiraClient);
         res.json({ users });
     } catch (error) {
         console.error('Error getting assignable users:', error);
