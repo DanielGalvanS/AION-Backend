@@ -163,13 +163,14 @@ export async function refreshAccessToken(refreshToken) {
 }
 
 /**
- * Guarda la configuración OAuth del usuario
+ * Guarda la configuración OAuth del usuario para UN SOLO sitio
  * @param {string} userId - ID del usuario
  * @param {Object} tokens - Access y refresh tokens
- * @param {Object} site - Sitio de Jira seleccionado
+ * @param {Object} site - Sitio de Jira a guardar
+ * @param {boolean} isDefault - Si este sitio debe ser el predeterminado
  * @returns {Promise<Object>} Configuración guardada
  */
-export async function saveOAuthConfig(userId, tokens, site) {
+export async function saveOAuthConfig(userId, tokens, site, isDefault = false) {
     try {
         const expiresAt = new Date(Date.now() + tokens.expires_in * 1000);
 
@@ -184,14 +185,30 @@ export async function saveOAuthConfig(userId, tokens, site) {
             scopes: tokens.scope
         };
 
+        // Si este sitio debe ser default, desmarcar otros sitios
+        if (isDefault) {
+            await IntegrationConfig.update(
+                { is_default: false },
+                {
+                    where: {
+                        user_id: userId,
+                        integration_type: 'jira',
+                        is_default: true
+                    }
+                }
+            );
+        }
+
         const [integration, created] = await IntegrationConfig.upsert({
             user_id: userId,
             integration_type: 'jira',
+            site_id: site.id,
             config,
+            is_default: isDefault,
             status: 'active',
             last_sync_at: new Date()
         }, {
-            conflictFields: ['user_id', 'integration_type'],
+            conflictFields: ['user_id', 'integration_type', 'site_id'],
             returning: true
         });
 
@@ -199,14 +216,67 @@ export async function saveOAuthConfig(userId, tokens, site) {
             created,
             integration: {
                 id: integration.id,
+                site_id: site.id,
                 site_name: site.name,
                 site_url: site.url,
+                is_default: integration.is_default,
                 status: integration.status
             }
         };
     } catch (error) {
         console.error('Error saving OAuth config:', error);
         throw new Error('Failed to save Jira OAuth configuration');
+    }
+}
+
+/**
+ * Guarda MÚLTIPLES sitios de Jira para un usuario
+ * @param {string} userId - ID del usuario
+ * @param {Object} tokens - Access y refresh tokens (compartidos entre sitios)
+ * @param {Array} sites - Array de sitios accesibles
+ * @returns {Promise<Object>} Resumen de sitios guardados
+ */
+export async function saveMultipleSites(userId, tokens, sites) {
+    try {
+        const savedSites = [];
+
+        // Filtrar solo sitios con scopes de Jira
+        const jiraSites = sites.filter(site =>
+            site.scopes && site.scopes.some(scope => scope.includes('jira'))
+        );
+
+        if (jiraSites.length === 0) {
+            throw new Error('No Jira sites found in accessible resources');
+        }
+
+        // Verificar si el usuario ya tiene sitios conectados
+        const existingSites = await IntegrationConfig.findAll({
+            where: {
+                user_id: userId,
+                integration_type: 'jira'
+            }
+        });
+
+        const hasExistingSites = existingSites.length > 0;
+
+        // Guardar cada sitio de Jira
+        for (let i = 0; i < jiraSites.length; i++) {
+            const site = jiraSites[i];
+            // El primer sitio es default SOLO si no hay sitios existentes
+            const isDefault = !hasExistingSites && i === 0;
+
+            const result = await saveOAuthConfig(userId, tokens, site, isDefault);
+            savedSites.push(result.integration);
+        }
+
+        return {
+            success: true,
+            sitesConnected: savedSites.length,
+            sites: savedSites
+        };
+    } catch (error) {
+        console.error('Error saving multiple sites:', error);
+        throw new Error('Failed to save Jira sites');
     }
 }
 

@@ -7,7 +7,11 @@ import {
     deleteJiraConfig,
     testJiraConnection,
     connectJira,
-    jiraCallback
+    jiraCallback,
+    getJiraSites,
+    deleteJiraSite,
+    setDefaultJiraSite,
+    testJiraSite
 } from '../controllers/integrationController.js';
 
 const router = express.Router();
@@ -25,6 +29,12 @@ router.get('/jira/callback', jiraCallback);                                // Ca
 // Aplicar auth middlewares para el resto de rutas
 router.use(requireAuth);
 router.use(attachAppUser);
+
+// Jira Integration - Multi-Site Management
+router.get('/jira/sites', getJiraSites);                                   // Listar sitios conectados
+router.delete('/jira/sites/:siteId', deleteJiraSite);                      // Desconectar sitio
+router.put('/jira/sites/:siteId/default', setDefaultJiraSite);            // Marcar como default
+router.get('/jira/sites/:siteId/test', testJiraSite);                     // Test de conexión de sitio
 
 // Jira Integration - Legacy API Token (mantener por compatibilidad)
 router.post('/jira/config', saveJiraConfig);
