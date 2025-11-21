@@ -293,6 +293,253 @@ export async function connectJira(req, res) {
 // Endpoint de testing eliminado - usar /jira/connect en producción
 
 /**
+ * GET /api/integrations/jira/sites
+ * Listar todos los sitios de Jira conectados por el usuario
+ */
+export async function getJiraSites(req, res) {
+    try {
+        const userId = req.appUser.id;
+
+        const sites = await IntegrationConfig.findAll({
+            where: {
+                user_id: userId,
+                integration_type: 'jira'
+            },
+            order: [
+                ['is_default', 'DESC'],  // Default primero
+                ['created_at', 'ASC']    // Luego por antigüedad
+            ]
+        });
+
+        const formattedSites = sites.map(site => ({
+            id: site.id,
+            siteId: site.site_id,
+            cloudId: site.config.site_id,
+            name: site.config.site_name,
+            url: site.config.site_url,
+            isDefault: site.is_default,
+            status: site.status,
+            connectedAt: site.created_at,
+            lastSync: site.last_sync_at,
+            errorMessage: site.error_message
+        }));
+
+        res.json({
+            sites: formattedSites,
+            totalSites: formattedSites.length
+        });
+    } catch (error) {
+        console.error('Error getting Jira sites:', error);
+        res.status(500).json({
+            message: 'Error al obtener sitios de Jira',
+            error: 'INTERNAL_SERVER_ERROR'
+        });
+    }
+}
+
+/**
+ * DELETE /api/integrations/jira/sites/:siteId
+ * Desconectar un sitio específico de Jira
+ */
+export async function deleteJiraSite(req, res) {
+    try {
+        const userId = req.appUser.id;
+        const { siteId } = req.params;
+
+        const site = await IntegrationConfig.findOne({
+            where: {
+                id: siteId,
+                user_id: userId,
+                integration_type: 'jira'
+            }
+        });
+
+        if (!site) {
+            return res.status(404).json({
+                message: 'Sitio no encontrado',
+                error: 'NOT_FOUND'
+            });
+        }
+
+        const wasDefault = site.is_default;
+        const siteName = site.config.site_name;
+
+        await site.destroy();
+
+        // Si era el sitio default, marcar otro como default
+        if (wasDefault) {
+            const remainingSites = await IntegrationConfig.findAll({
+                where: {
+                    user_id: userId,
+                    integration_type: 'jira'
+                },
+                limit: 1,
+                order: [['created_at', 'ASC']]
+            });
+
+            if (remainingSites.length > 0) {
+                await remainingSites[0].update({ is_default: true });
+            }
+        }
+
+        res.json({
+            success: true,
+            message: `Sitio ${siteName} desconectado exitosamente`
+        });
+    } catch (error) {
+        console.error('Error deleting Jira site:', error);
+        res.status(500).json({
+            message: 'Error al desconectar sitio',
+            error: 'INTERNAL_SERVER_ERROR'
+        });
+    }
+}
+
+/**
+ * PUT /api/integrations/jira/sites/:siteId/default
+ * Marcar un sitio como predeterminado
+ */
+export async function setDefaultJiraSite(req, res) {
+    try {
+        const userId = req.appUser.id;
+        const { siteId } = req.params;
+
+        // Verificar que el sitio existe y pertenece al usuario
+        const site = await IntegrationConfig.findOne({
+            where: {
+                id: siteId,
+                user_id: userId,
+                integration_type: 'jira'
+            }
+        });
+
+        if (!site) {
+            return res.status(404).json({
+                message: 'Sitio no encontrado',
+                error: 'NOT_FOUND'
+            });
+        }
+
+        // Desmarcar todos los sitios como default
+        await IntegrationConfig.update(
+            { is_default: false },
+            {
+                where: {
+                    user_id: userId,
+                    integration_type: 'jira'
+                }
+            }
+        );
+
+        // Marcar el sitio seleccionado como default
+        await site.update({ is_default: true });
+
+        res.json({
+            success: true,
+            message: `${site.config.site_name} marcado como sitio predeterminado`,
+            defaultSiteId: site.id
+        });
+    } catch (error) {
+        console.error('Error setting default site:', error);
+        res.status(500).json({
+            message: 'Error al establecer sitio predeterminado',
+            error: 'INTERNAL_SERVER_ERROR'
+        });
+    }
+}
+
+/**
+ * GET /api/integrations/jira/sites/:siteId/test
+ * Probar conexión de un sitio específico
+ */
+export async function testJiraSite(req, res) {
+    try {
+        const userId = req.appUser.id;
+        const { siteId } = req.params;
+
+        const site = await IntegrationConfig.findOne({
+            where: {
+                id: siteId,
+                user_id: userId,
+                integration_type: 'jira'
+            }
+        });
+
+        if (!site) {
+            return res.status(404).json({
+                connected: false,
+                message: 'Sitio no encontrado',
+                error: 'NOT_FOUND'
+            });
+        }
+
+        const config = site.config;
+
+        // Obtener access token válido (con refresh automático)
+        try {
+            const accessToken = await jiraOAuthService.getValidAccessToken(site);
+
+            // Test de conexión
+            const testClient = axios.create({
+                baseURL: `https://api.atlassian.com/ex/jira/${config.site_id}/rest/api/3`,
+                headers: {
+                    'Authorization': `Bearer ${accessToken}`,
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json'
+                },
+                timeout: 10000
+            });
+
+            const response = await testClient.get('/myself');
+
+            // Actualizar status
+            await site.update({
+                status: 'active',
+                last_sync_at: new Date(),
+                error_message: null
+            });
+
+            res.json({
+                connected: true,
+                site: {
+                    id: site.id,
+                    name: config.site_name,
+                    url: config.site_url,
+                    cloudId: config.site_id
+                },
+                user: {
+                    accountId: response.data.accountId,
+                    email: response.data.emailAddress,
+                    displayName: response.data.displayName
+                },
+                message: '✅ Conexión exitosa'
+            });
+        } catch (error) {
+            console.error('Site connection test failed:', error.message);
+
+            // Actualizar status a error
+            await site.update({
+                status: 'error',
+                error_message: error.response?.data?.message || error.message
+            });
+
+            res.status(400).json({
+                connected: false,
+                error: error.response?.data?.message || error.message,
+                message: 'Error al conectar con el sitio'
+            });
+        }
+    } catch (error) {
+        console.error('Error testing Jira site:', error);
+        res.status(500).json({
+            connected: false,
+            message: 'Error al probar conexión',
+            error: 'INTERNAL_SERVER_ERROR'
+        });
+    }
+}
+
+/**
  * GET /api/integrations/jira/callback
  * Callback de OAuth 2.0 - Recibe el code y completa el flujo
  * NOTA: Esta ruta NO requiere autenticación porque el userId viene en el state
@@ -331,13 +578,8 @@ export async function jiraCallback(req, res) {
             throw new Error('No accessible Jira sites found');
         }
 
-        // 3. Usar el primer sitio (o el que tenga scopes de Jira)
-        const jiraSite = sites.find(site =>
-            site.scopes.some(scope => scope.includes('jira'))
-        ) || sites[0];
-
-        // 4. Guardar configuración OAuth
-        const result = await jiraOAuthService.saveOAuthConfig(userId, tokens, jiraSite);
+        // 3. Guardar TODOS los sitios de Jira accesibles
+        const result = await jiraOAuthService.saveMultipleSites(userId, tokens, sites);
 
         // 5. Devolver HTML que maneja popup O redirect normal
         const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';

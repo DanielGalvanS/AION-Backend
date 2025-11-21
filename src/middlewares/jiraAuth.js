@@ -10,12 +10,13 @@ const GLOBAL_JIRA_API_TOKEN = process.env.JIRA_API_TOKEN;
 const JIRA_API_VERSION = process.env.JIRA_API_VERSION || '3';
 
 /**
- * Middleware: Inyecta cliente de Jira autenticado
+ * Middleware: Inyecta cliente de Jira autenticado (MULTI-SITE)
  *
- * MODO DUAL:
- * 1. Intenta usar configuración del usuario (integration_configs)
- * 2. Si no tiene, usa configuración global (.env) como fallback
- * 3. Si ninguna funciona, devuelve 401
+ * MODO MULTI-SITE:
+ * 1. Lee siteId de query param (?siteId=xxx) o header (X-Jira-Site-Id)
+ * 2. Si hay siteId: usa ese sitio específico
+ * 3. Si NO hay siteId: usa el sitio marcado como default (is_default = true)
+ * 4. Si no tiene ningún sitio: usa configuración global (.env) como fallback
  */
 export async function injectJiraAuth(req, res, next) {
     try {
@@ -28,14 +29,52 @@ export async function injectJiraAuth(req, res, next) {
             });
         }
 
-        // PASO 1: Intentar obtener config del usuario
-        const userIntegration = await IntegrationConfig.findOne({
-            where: {
-                user_id: userId,
-                integration_type: 'jira',
-                status: 'active'
+        // PASO 1: Determinar qué sitio usar
+        const requestedSiteId = req.query.siteId || req.headers['x-jira-site-id'];
+
+        let userIntegration;
+
+        if (requestedSiteId) {
+            // Buscar sitio específico
+            userIntegration = await IntegrationConfig.findOne({
+                where: {
+                    id: requestedSiteId,
+                    user_id: userId,
+                    integration_type: 'jira',
+                    status: 'active'
+                }
+            });
+
+            if (!userIntegration) {
+                return res.status(404).json({
+                    error: 'Site not found',
+                    message: `Sitio ${requestedSiteId} no encontrado o no activo`,
+                    hint: 'GET /api/integrations/jira/sites para ver sitios disponibles'
+                });
             }
-        });
+        } else {
+            // Buscar sitio default
+            userIntegration = await IntegrationConfig.findOne({
+                where: {
+                    user_id: userId,
+                    integration_type: 'jira',
+                    status: 'active',
+                    is_default: true
+                }
+            });
+
+            // Si no hay default, usar el primero disponible
+            if (!userIntegration) {
+                userIntegration = await IntegrationConfig.findOne({
+                    where: {
+                        user_id: userId,
+                        integration_type: 'jira',
+                        status: 'active'
+                    },
+                    order: [['created_at', 'ASC']]
+                });
+            }
+        }
 
         let jiraClient;
         let jiraSource = 'none';
@@ -114,7 +153,15 @@ export async function injectJiraAuth(req, res, next) {
 
         // Inyectar cliente en request
         req.jiraClient = jiraClient;
-        req.jiraSource = jiraSource; // 'user' o 'global'
+        req.jiraSource = jiraSource; // 'user-oauth', 'user-apitoken', o 'global'
+
+        // Inyectar información del sitio activo
+        if (userIntegration) {
+            req.jiraSiteId = userIntegration.id;
+            req.jiraSiteName = userIntegration.config.site_name || userIntegration.config.domain;
+            req.jiraSiteUrl = userIntegration.config.site_url || `https://${userIntegration.config.domain}`;
+            req.jiraCloudId = userIntegration.config.site_id;
+        }
 
         next();
     } catch (error) {

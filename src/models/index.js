@@ -265,6 +265,8 @@ export const IntegrationConfig = sequelize.define('integration_configs', {
     user_id: { type: DataTypes.UUID, allowNull: false },
     integration_type: { type: DataTypes.STRING(50), allowNull: false },
     config: { type: DataTypes.JSONB, allowNull: false },
+    site_id: { type: DataTypes.STRING(100) }, // cloudId de Atlassian (para multi-site)
+    is_default: { type: DataTypes.BOOLEAN, defaultValue: false }, // sitio predeterminado del usuario
     status: { type: DataTypes.STRING(20), defaultValue: 'active' },
     last_sync_at: { type: DataTypes.DATE },
     error_message: { type: DataTypes.TEXT },
