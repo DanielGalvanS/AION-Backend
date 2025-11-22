@@ -578,179 +578,30 @@ export async function jiraCallback(req, res) {
             throw new Error('No accessible Jira sites found');
         }
 
-        // 3. Guardar TODOS los sitios de Jira accesibles
+        // 3. Guardar TODOS los sitios de Jira accesibles (ESPERAR a que complete)
+        console.log(`[OAuth] Guardando ${sites.length} sitio(s) para usuario ${userId}...`);
         const result = await jiraOAuthService.saveMultipleSites(userId, tokens, sites);
+        console.log(`[OAuth] ✅ ${result.sitesConnected} sitio(s) guardado(s) exitosamente para usuario ${userId}`);
 
-        // 5. Devolver HTML que maneja popup O redirect normal
+        // 4. Redirigir directamente al frontend (redirect server-side, NO HTML con setTimeout)
         const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+        const redirectUrl = `${frontendUrl}/integrations?jira=success&sites=${result.sitesConnected}`;
 
-        res.send(`
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <title>Jira Conectado</title>
-                <style>
-                    body {
-                        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        height: 100vh;
-                        margin: 0;
-                        background: linear-gradient(135deg, #0052CC 0%, #2684FF 100%);
-                    }
-                    .container {
-                        text-align: center;
-                        background: white;
-                        padding: 3rem;
-                        border-radius: 1rem;
-                        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-                        max-width: 400px;
-                    }
-                    .success-icon {
-                        font-size: 4rem;
-                        margin-bottom: 1rem;
-                    }
-                    h2 {
-                        color: #0052CC;
-                        margin: 0 0 0.5rem 0;
-                    }
-                    p {
-                        color: #666;
-                        margin: 0;
-                    }
-                </style>
-            </head>
-            <body>
-                <div class="container">
-                    <div class="success-icon">✅</div>
-                    <h2>¡Jira Conectado!</h2>
-                    <p id="message">Esta ventana se cerrará automáticamente...</p>
-                </div>
-                <script>
-                    (function() {
-                        console.log('📤 OAuth callback ejecutándose...');
+        console.log(`[OAuth] Redirigiendo a: ${redirectUrl}`);
 
-                        // Si es popup: enviar mensaje al padre y cerrar
-                        if (window.opener) {
-                            console.log('✅ Popup detectado - enviando mensaje al padre');
-
-                            window.opener.postMessage(
-                                { type: 'jira-oauth-success' },
-                                '${frontendUrl}'
-                            );
-
-                            document.getElementById('message').textContent =
-                                'Cerrando ventana...';
-
-                            setTimeout(() => {
-                                window.close();
-                            }, 1000);
-                        } else {
-                            // Fallback: navegación completa (no es popup)
-                            console.log('ℹ️ No es popup - redirigiendo desde cliente');
-
-                            document.getElementById('message').textContent =
-                                'Redirigiendo a la aplicación...';
-
-                            setTimeout(() => {
-                                window.location.href = '${frontendUrl}/integrations?jira=success';
-                            }, 1500);
-                        }
-                    })();
-                </script>
-            </body>
-            </html>
-        `);
+        // Redirect simple sin HTML intermedio (evita race conditions)
+        res.redirect(redirectUrl);
 
     } catch (error) {
-        console.error('Error in OAuth callback:', error);
+        console.error('[OAuth] ❌ Error en callback:', error.message);
 
-        // Devolver HTML con error (popup o redirect)
+        // Redirigir al frontend con error (redirect server-side)
         const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+        const errorMessage = encodeURIComponent(error.message);
+        const redirectUrl = `${frontendUrl}/integrations?jira=error&message=${errorMessage}`;
 
-        res.send(`
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <title>Error en Conexión</title>
-                <style>
-                    body {
-                        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        height: 100vh;
-                        margin: 0;
-                        background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
-                    }
-                    .container {
-                        text-align: center;
-                        background: white;
-                        padding: 3rem;
-                        border-radius: 1rem;
-                        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-                        max-width: 400px;
-                    }
-                    .error-icon {
-                        font-size: 4rem;
-                        margin-bottom: 1rem;
-                    }
-                    h2 {
-                        color: #dc2626;
-                        margin: 0 0 0.5rem 0;
-                    }
-                    p {
-                        color: #666;
-                        margin: 0;
-                        font-size: 0.875rem;
-                    }
-                </style>
-            </head>
-            <body>
-                <div class="container">
-                    <div class="error-icon">❌</div>
-                    <h2>Error al Conectar</h2>
-                    <p>${error.message}</p>
-                    <p id="message" style="margin-top: 1rem;">Esta ventana se cerrará automáticamente...</p>
-                </div>
-                <script>
-                    (function() {
-                        console.error('❌ OAuth callback error:', '${error.message}');
+        console.log(`[OAuth] Redirigiendo con error a: ${redirectUrl}`);
 
-                        // Si es popup: enviar mensaje de error al padre
-                        if (window.opener) {
-                            console.log('✅ Popup detectado - enviando error al padre');
-
-                            window.opener.postMessage(
-                                {
-                                    type: 'jira-oauth-error',
-                                    error: '${error.message}'
-                                },
-                                '${frontendUrl}'
-                            );
-
-                            document.getElementById('message').textContent =
-                                'Cerrando ventana...';
-
-                            setTimeout(() => {
-                                window.close();
-                            }, 2000);
-                        } else {
-                            // Fallback: navegación completa
-                            console.log('ℹ️ No es popup - redirigiendo desde cliente');
-
-                            document.getElementById('message').textContent =
-                                'Redirigiendo a la aplicación...';
-
-                            setTimeout(() => {
-                                window.location.href = '${frontendUrl}/integrations?jira=error&message=${encodeURIComponent(error.message)}';
-                            }, 2000);
-                        }
-                    })();
-                </script>
-            </body>
-            </html>
-        `);
+        res.redirect(redirectUrl);
     }
 }

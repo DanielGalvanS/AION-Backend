@@ -250,6 +250,8 @@ export async function saveMultipleSites(userId, tokens, sites) {
             throw new Error('No Jira sites found in accessible resources');
         }
 
+        console.log(`[saveMultipleSites] Filtramos ${jiraSites.length} sitios con scopes de Jira`);
+
         // Verificar si el usuario ya tiene sitios conectados
         const existingSites = await IntegrationConfig.findAll({
             where: {
@@ -259,16 +261,24 @@ export async function saveMultipleSites(userId, tokens, sites) {
         });
 
         const hasExistingSites = existingSites.length > 0;
+        console.log(`[saveMultipleSites] Usuario tiene ${existingSites.length} sitios existentes`);
 
-        // Guardar cada sitio de Jira
+        // Guardar cada sitio de Jira secuencialmente (ESPERAR cada uno)
         for (let i = 0; i < jiraSites.length; i++) {
             const site = jiraSites[i];
             // El primer sitio es default SOLO si no hay sitios existentes
             const isDefault = !hasExistingSites && i === 0;
 
+            console.log(`[saveMultipleSites] Guardando sitio ${i + 1}/${jiraSites.length}: ${site.name} (default: ${isDefault})`);
+
+            // IMPORTANTE: await asegura que el INSERT/UPDATE complete antes de continuar
             const result = await saveOAuthConfig(userId, tokens, site, isDefault);
             savedSites.push(result.integration);
+
+            console.log(`[saveMultipleSites] ✅ Sitio ${site.name} guardado con ID: ${result.integration.id}`);
         }
+
+        console.log(`[saveMultipleSites] ✅ Todos los sitios guardados (${savedSites.length} total)`);
 
         return {
             success: true,
@@ -276,7 +286,7 @@ export async function saveMultipleSites(userId, tokens, sites) {
             sites: savedSites
         };
     } catch (error) {
-        console.error('Error saving multiple sites:', error);
+        console.error('[saveMultipleSites] ❌ Error:', error);
         throw new Error('Failed to save Jira sites');
     }
 }
