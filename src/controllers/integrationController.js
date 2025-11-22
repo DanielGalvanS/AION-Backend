@@ -183,11 +183,16 @@ export async function testJiraConnection(req, res) {
     try {
         const userId = req.appUser.id;
 
+        // Buscar sitio default (OAuth) o cualquier sitio legacy (API token)
         const integration = await IntegrationConfig.findOne({
             where: {
                 user_id: userId,
                 integration_type: 'jira'
-            }
+            },
+            order: [
+                ['is_default', 'DESC'], // Preferir default
+                ['created_at', 'ASC']   // Luego el más antiguo
+            ]
         });
 
         if (!integration) {
@@ -200,22 +205,62 @@ export async function testJiraConnection(req, res) {
         }
 
         const config = integration.config;
-        const decryptedToken = decrypt(config.api_token);
 
-        // Test de conexión
+        // Test de conexión (detectar OAuth vs API Token)
         try {
-            const testClient = axios.create({
-                baseURL: `https://${config.domain}/rest/api/3`,
-                auth: {
-                    username: config.email,
-                    password: decryptedToken
-                },
-                headers: {
-                    'Accept': 'application/json',
-                    'Content-Type': 'application/json'
-                },
-                timeout: 10000
-            });
+            let testClient;
+            let siteInfo = {};
+
+            if (config.auth_type === 'oauth') {
+                // OAUTH 2.0 (multi-site)
+                console.log(`[testJiraConnection] Probando sitio OAuth: ${config.site_name}`);
+
+                const accessToken = await jiraOAuthService.getValidAccessToken(integration);
+
+                testClient = axios.create({
+                    baseURL: `https://api.atlassian.com/ex/jira/${config.site_id}/rest/api/3`,
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`,
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json'
+                    },
+                    timeout: 10000
+                });
+
+                siteInfo = {
+                    id: integration.id,
+                    name: config.site_name,
+                    url: config.site_url,
+                    cloudId: config.site_id,
+                    isDefault: integration.is_default,
+                    authType: 'oauth'
+                };
+            } else {
+                // LEGACY API TOKEN
+                console.log(`[testJiraConnection] Probando sitio legacy (API token): ${config.domain}`);
+
+                const decryptedToken = decrypt(config.api_token);
+
+                testClient = axios.create({
+                    baseURL: `https://${config.domain}/rest/api/3`,
+                    auth: {
+                        username: config.email,
+                        password: decryptedToken
+                    },
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json'
+                    },
+                    timeout: 10000
+                });
+
+                siteInfo = {
+                    id: integration.id,
+                    domain: config.domain,
+                    email: config.email,
+                    authType: 'apitoken'
+                };
+            }
 
             const response = await testClient.get('/myself');
 
@@ -226,9 +271,12 @@ export async function testJiraConnection(req, res) {
                 error_message: null
             });
 
+            console.log(`[testJiraConnection] ✅ Conexión exitosa para usuario ${userId}`);
+
             res.json({
                 success: true,
                 connected: true,
+                site: siteInfo,
                 user: {
                     accountId: response.data.accountId,
                     displayName: response.data.displayName,
@@ -237,7 +285,7 @@ export async function testJiraConnection(req, res) {
                 message: '✅ Conexión exitosa con Jira'
             });
         } catch (error) {
-            console.error('Jira connection test failed:', error.message);
+            console.error('[testJiraConnection] ❌ Error:', error.message);
 
             // Actualizar status a error
             await integration.update({
@@ -253,7 +301,7 @@ export async function testJiraConnection(req, res) {
             });
         }
     } catch (error) {
-        console.error('Error testing Jira connection:', error);
+        console.error('[testJiraConnection] ❌ Error general:', error);
         res.status(500).json({
             success: false,
             connected: false,
