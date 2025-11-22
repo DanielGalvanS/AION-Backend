@@ -39,8 +39,9 @@ export function getAuthorizationUrl(userId) {
         scope: JIRA_SCOPES,
         redirect_uri: OAUTH_CALLBACK_URL,
         state,
-        response_type: 'code',
-        prompt: 'consent'
+        response_type: 'code'
+        // Removido 'prompt: consent' para que Atlassian maneje el flujo completo
+        // Esto evita redirección al home cuando el usuario no está logueado
     });
 
     return `${ATLASSIAN_AUTH_URL}?${params.toString()}`;
