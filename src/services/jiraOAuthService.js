@@ -133,11 +133,17 @@ export async function getAccessibleResources(accessToken) {
 }
 
 /**
- * Renueva el access token usando refresh token
+ * Renueva el access token usando refresh token con retry logic
  * @param {string} refreshToken - Refresh token encriptado
+ * @param {number} retryCount - Número de reintentos (uso interno)
  * @returns {Promise<Object>} Nuevos tokens
+ * @throws {RefreshTokenRevokedError} Si el refresh token está revocado (error permanente)
+ * @throws {Error} Si falla después de todos los reintentos
  */
-export async function refreshAccessToken(refreshToken) {
+export async function refreshAccessToken(refreshToken, retryCount = 0) {
+    const MAX_RETRIES = 2;
+    const RETRY_DELAY_MS = 1000; // 1 segundo base
+
     try {
         const decryptedRefreshToken = decrypt(refreshToken);
 
@@ -149,17 +155,52 @@ export async function refreshAccessToken(refreshToken) {
         }, {
             headers: {
                 'Content-Type': 'application/json'
-            }
+            },
+            timeout: 10000
         });
 
         return {
             access_token: response.data.access_token,
-            refresh_token: response.data.refresh_token || decryptedRefreshToken, // A veces no devuelve nuevo refresh
+            refresh_token: response.data.refresh_token || decryptedRefreshToken,
             expires_in: response.data.expires_in
         };
     } catch (error) {
-        console.error('Error refreshing access token:', error.response?.data || error.message);
-        throw new Error('Failed to refresh access token');
+        const errorData = error.response?.data;
+        const statusCode = error.response?.status;
+
+        // Detectar tipo de error
+        const isRevoked = errorData?.error === 'invalid_grant';
+        const isConfigError = errorData?.error === 'invalid_client';
+        const isNetworkError = !error.response || statusCode >= 500 || error.code === 'ECONNABORTED';
+
+        // ERROR PERMANENTE: Refresh token revocado
+        if (isRevoked) {
+            const revokedError = new Error('Refresh token revoked');
+            revokedError.name = 'RefreshTokenRevokedError';
+            revokedError.isPermanent = true;
+            throw revokedError;
+        }
+
+        // ERROR DE CONFIGURACIÓN: Credenciales OAuth incorrectas
+        if (isConfigError) {
+            const configError = new Error('Invalid OAuth client configuration');
+            configError.name = 'OAuthConfigError';
+            configError.isPermanent = true;
+            throw configError;
+        }
+
+        // ERROR TEMPORAL: Reintentar con backoff exponencial
+        if (isNetworkError && retryCount < MAX_RETRIES) {
+            const delay = RETRY_DELAY_MS * Math.pow(2, retryCount);
+            console.log(`⚠️  Error temporal al refrescar token (intento ${retryCount + 1}/${MAX_RETRIES + 1}). Reintentando en ${delay}ms...`);
+
+            await new Promise(resolve => setTimeout(resolve, delay));
+            return refreshAccessToken(refreshToken, retryCount + 1);
+        }
+
+        // Si llegamos aquí, agotamos los reintentos
+        console.error('❌ Error refreshing access token:', errorData || error.message);
+        throw new Error(`Failed to refresh access token: ${errorData?.error_description || error.message}`);
     }
 }
 
@@ -180,11 +221,20 @@ export async function saveOAuthConfig(userId, tokens, site, isDefault = false) {
             access_token: encrypt(tokens.access_token),
             refresh_token: encrypt(tokens.refresh_token),
             expires_at: expiresAt.toISOString(),
+            last_token_refresh: new Date().toISOString(), // Timestamp del guardado inicial
             site_id: site.id,
             site_url: site.url,
             site_name: site.name,
             scopes: tokens.scope
         };
+
+        console.log(`🔐 [saveOAuthConfig] Guardando tokens para sitio: ${site.name}`);
+        console.log(`   - Access token (primeros 20): ${tokens.access_token.substring(0, 20)}...`);
+        console.log(`   - Refresh token (primeros 20): ${tokens.refresh_token.substring(0, 20)}...`);
+        console.log(`   - Expires in: ${tokens.expires_in} segundos`);
+        console.log(`   - Calculated expires_at: ${expiresAt.toISOString()}`);
+        console.log(`   - Encrypted access_token length: ${config.access_token.length}`);
+        console.log(`   - Encrypted refresh_token length: ${config.refresh_token.length}`);
 
         // Si este sitio debe ser default, desmarcar otros sitios
         if (isDefault) {
@@ -308,31 +358,51 @@ export async function getValidAccessToken(integration) {
         }
 
         // Token expirado, renovar
-        console.log(`♻️  Renovando access token para usuario ${integration.user_id}`);
+        console.log(`♻️  Renovando access token para usuario ${integration.user_id} (sitio: ${config.site_name || config.domain})`);
 
         const newTokens = await refreshAccessToken(config.refresh_token);
 
-        // Actualizar en BD
+        // Actualizar en BD con nuevo timestamp de refresh
         const newExpiresAt = new Date(Date.now() + newTokens.expires_in * 1000);
         config.access_token = encrypt(newTokens.access_token);
         config.refresh_token = encrypt(newTokens.refresh_token);
         config.expires_at = newExpiresAt.toISOString();
+        config.last_token_refresh = new Date().toISOString();
 
         await integration.update({
             config,
-            last_sync_at: new Date()
+            status: 'active',
+            last_sync_at: new Date(),
+            error_message: null // Limpiar errores previos
         });
+
+        console.log(`✅ Token refrescado exitosamente para usuario ${integration.user_id}`);
 
         return newTokens.access_token;
     } catch (error) {
-        console.error('Error getting valid access token:', error);
+        // Distinguir entre errores permanentes y temporales
+        if (error.isPermanent || error.name === 'RefreshTokenRevokedError' || error.name === 'OAuthConfigError') {
+            // ERROR PERMANENTE: Refresh token revocado o config inválida
+            console.error(`❌ [PERMANENTE] Error al refrescar token para usuario ${integration.user_id}:`, error.message);
 
-        // Marcar integración como error
-        await integration.update({
-            status: 'error',
-            error_message: 'Failed to refresh access token. Please reconnect.'
-        });
+            await integration.update({
+                status: 'inactive',
+                error_message: error.name === 'RefreshTokenRevokedError'
+                    ? 'Refresh token revocado. Por favor reconecta este sitio.'
+                    : 'Configuración OAuth inválida. Contacta soporte.'
+            });
 
-        throw new Error('Authentication expired. Please reconnect your Jira account.');
+            const permanentError = new Error('Authentication expired. Please reconnect your Jira account.');
+            permanentError.isPermanent = true;
+            throw permanentError;
+        } else {
+            // ERROR TEMPORAL: No actualizar status, solo loguear
+            console.warn(`⚠️  [TEMPORAL] Error al refrescar token para usuario ${integration.user_id}:`, error.message);
+            console.warn(`⚠️  El sitio ${config.site_name || config.domain} seguirá funcionando con el token actual`);
+
+            // Intentar usar el token viejo (puede que aún funcione)
+            // Si el token viejo también está expirado, fallará en la próxima llamada a Jira
+            return decrypt(config.access_token);
+        }
     }
 }
