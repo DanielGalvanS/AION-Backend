@@ -231,8 +231,25 @@ export async function updateIssue(issueKey, updateData, client = jiraClient) {
  */
 export async function addComment(issueKey, comment, client = jiraClient) {
     try {
+        // Jira Cloud API requiere formato ADF (Atlassian Document Format)
+        const adfComment = {
+            type: "doc",
+            version: 1,
+            content: [
+                {
+                    type: "paragraph",
+                    content: [
+                        {
+                            type: "text",
+                            text: comment
+                        }
+                    ]
+                }
+            ]
+        };
+
         const response = await client.post(`/issue/${issueKey}/comment`, {
-            body: comment
+            body: adfComment
         });
 
         return {

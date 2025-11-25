@@ -10,6 +10,16 @@ export async function listComments(req, res) {
     try {
         const { taskId } = req.params;
 
+        // Validar formato UUID
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (!uuidRegex.test(taskId)) {
+            return res.status(400).json({
+                message: 'ID de tarea inválido. Debe ser un UUID.',
+                error: 'INVALID_TASK_ID',
+                details: `Recibido: "${taskId}". Esperado: UUID formato "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"`
+            });
+        }
+
         // Verificar que la tarea existe
         const task = await Task.findByPk(taskId);
         if (!task) {
@@ -49,6 +59,15 @@ export async function createComment(req, res) {
         const { taskId } = req.params;
         const { content } = req.body;
         const userId = req.appUser.id;
+
+        // Validar formato UUID
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (!uuidRegex.test(taskId)) {
+            return res.status(400).json({
+                message: 'ID de tarea inválido. Debe ser un UUID.',
+                error: 'INVALID_TASK_ID'
+            });
+        }
 
         // Validaciones
         if (!content || content.trim().length === 0) {
