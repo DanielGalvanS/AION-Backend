@@ -1,5 +1,9 @@
 import express from "express";
-import { getHistoryByLog, createHistory } from "../controllers/analysisHistoryController.js";
+import {
+    getHistoryByLog,
+    createHistory,
+    getHistoryItemById
+  } from "../controllers/analysisHistoryController.js";
 
 const router = express.Router();
 
@@ -8,5 +12,7 @@ router.get("/history/:logId", getHistoryByLog);
 
 // POST /api/analysis/history
 router.post("/history", createHistory);
+
+router.get("/item/:id", getHistoryItemById);
 
 export default router;

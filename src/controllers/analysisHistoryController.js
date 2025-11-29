@@ -22,11 +22,13 @@ export async function getHistoryByLog(req, res) {
     }
 
     return res.json({ history: enriched });
+
   } catch (error) {
     console.error("Error obteniendo historial:", error);
     return res.status(500).json({ error: "Error al obtener historial" });
   }
 }
+
 
 export async function createHistory(req, res) {
   try {
@@ -45,8 +47,27 @@ export async function createHistory(req, res) {
     });
 
     return res.json({ history: newEntry });
+
   } catch (err) {
     console.error("Error guardando historial:", err);
-    return res.status(500).json({ error: "Error al guardar" });
+    return res.status(500).json({ error: "Error al guardar historial" });
+  }
+}
+
+export async function getHistoryItemById(req, res) {
+  try {
+    const { id } = req.params;
+
+    const entry = await AnalysisHistory.findByPk(id);
+
+    if (!entry) {
+      return res.status(404).json({ error: "No encontrado" });
+    }
+
+    return res.json({ entry });
+
+  } catch (err) {
+    console.error("Error obteniendo entrada:", err);
+    return res.status(500).json({ error: "Error al obtener entrada" });
   }
 }
