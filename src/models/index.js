@@ -281,8 +281,25 @@ export const IntegrationConfig = sequelize.define('integration_configs', {
 User.hasMany(IntegrationConfig, { foreignKey: 'user_id', as: 'integrations' });
 IntegrationConfig.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 
+// Analisis Historial
+export const AnalysisHistory = sequelize.define('analysis_history', {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    user_id: { type: DataTypes.UUID, allowNull: true },
+    analysis_type: { type: DataTypes.TEXT },
+    parameters: { type: DataTypes.JSONB },
+    result_summary: { type: DataTypes.TEXT },
+    anomalies_detected: { type: DataTypes.INTEGER },
+    details: { type: DataTypes.JSONB },
+    created_at: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+}, {
+    tableName: 'analysis_history',
+    timestamps: false,
+});
+
+// Asociaciones de AnalysisHistory
+User.hasMany(AnalysisHistory, { foreignKey: 'user_id', as: 'analysisHistory' });
+AnalysisHistory.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
 export async function testConnection() {
     await sequelize.authenticate();
 }
-
-

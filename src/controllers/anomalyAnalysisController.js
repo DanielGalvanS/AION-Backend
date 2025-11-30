@@ -1,5 +1,6 @@
 import { Log } from "../models/index.js";
 import { callResponsesApi } from "../services/openaiService.js";
+import { sequelize } from "../config/database.js";
 
 function extractTextFromResponse(resp) {
     try {
@@ -84,6 +85,7 @@ Cliente: ${log.client_name}
 Descripción: ${log.description || "Sin descripción"}
 `;
 
+        // Llamada a OpenAI / Modelo
         const response = await callResponsesApi({ input: prompt });
         const rawText = extractTextFromResponse(response);
         const jsonText = extractJson(rawText);
@@ -105,7 +107,35 @@ Descripción: ${log.description || "Sin descripción"}
                 .json({ error: "JSON inválido devuelto por la IA", json: jsonText });
         }
 
+        // Guardar historial de analisis en analysis_history
+        try {
+            const userId = req.user?.id || req.auth?.user?.id || null;
+
+            await sequelize.query(
+                `
+                INSERT INTO public.analysis_history
+                    (user_id, analysis_type, parameters, result_summary, anomalies_detected, details)
+                VALUES
+                    (:userId, :analysisType, :parameters, :resultSummary, :anomaliesDetected, :details)
+                `,
+                {
+                    replacements: {
+                        userId,
+                        analysisType: "single_log_ai_analysis",
+                        parameters: JSON.stringify({ logId }),
+                        resultSummary: parsed.problema_detectado || "AI analysis completed",
+                        anomaliesDetected: parsed.severidad ?? null,
+                        details: JSON.stringify(parsed),
+                    },
+                }
+            );
+        } catch (err) {
+            console.error("Error saving analysis history:", err);
+        }
+
+        // Respuesta final al cliente
         return res.status(200).json(parsed);
+
     } catch (error) {
         console.error("Error en análisis IA:", error);
         return res.status(500).json({
@@ -114,5 +144,3 @@ Descripción: ${log.description || "Sin descripción"}
         });
     }
 }
-
-

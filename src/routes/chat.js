@@ -3,22 +3,21 @@ import {
     createOrGetConversation,
     getUserConversations,
     getConversationMessages,
-    createMessage,
-    recordToolUsage,
-    updateConversationTitle,
     deleteConversation,
+    sendMessage,
 } from '../controllers/chatController.js';
 import { requireAuth } from '../middlewares/auth.js';
+import { attachAppUser } from '../middlewares/attachAppUser.js';
 
 const router = express.Router();
 
-router.post('/message', createMessage);
-router.post('/tool-usage', recordToolUsage);
-router.post('/conversations', requireAuth, createOrGetConversation);
-router.get('/conversations', requireAuth, getUserConversations);
-router.get('/conversations/:conversationId/messages', requireAuth, getConversationMessages);
-router.patch('/conversations/:conversationId/title', requireAuth, updateConversationTitle);
-router.delete('/conversations/:conversationId', requireAuth, deleteConversation);
+router.use(requireAuth, attachAppUser);
+
+router.post('/conversations', createOrGetConversation);
+router.get('/conversations', getUserConversations);
+router.get('/conversations/:conversationId/messages', getConversationMessages);
+router.delete('/conversations/:conversationId', deleteConversation);
+router.post('/message', sendMessage);
 
 export default router;
 
