@@ -1,7 +1,4 @@
-import { queryLogsTool } from "../mcp/tools/logs.js";
-
 const toolRegistry = {
-    [queryLogsTool.name]: queryLogsTool
 };
 
 export function listAvailableMcpTools() {
