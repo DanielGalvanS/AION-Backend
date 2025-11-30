@@ -7,7 +7,8 @@ import {
     markAsRead,
     markAllAsRead,
     archiveNotification,
-    deleteNotification
+    deleteNotification,
+    createNotification
 } from '../controllers/notificationController.js';
 
 const router = express.Router();
@@ -15,6 +16,8 @@ const router = express.Router();
 // Aplicar middlewares de autenticación a todas las rutas
 router.use(requireAuth);
 router.use(attachAppUser);
+
+router.post('/', createNotification);
 
 // Rutas de notificaciones
 router.get('/', listNotifications);

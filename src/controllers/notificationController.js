@@ -238,3 +238,49 @@ export async function deleteNotification(req, res) {
         });
     }
 }
+
+/**
+ * POST /api/notifications
+ * Crea una nueva notificación
+ */
+export async function createNotification(req, res) {
+    try {
+        const userId = req.appUser.id;
+
+        const {
+            title,
+            description,
+            type,
+            related_entity_type,
+            related_entity_id
+        } = req.body;
+
+        if (!title || !description || !type) {
+            return res.status(400).json({
+                message: 'Faltan campos obligatorios',
+                error: 'VALIDATION_ERROR'
+            });
+        }
+
+        const newNotification = await Notification.create({
+            user_id: userId,
+            title,
+            description,
+            type,
+            related_entity_type: related_entity_type || null,
+            related_entity_id: related_entity_id || null,
+            read: false,
+            archived: false
+        });
+
+        res.status(201).json(newNotification);
+    } catch (error) {
+        console.error('Error creando notificación:', error);
+        res.status(500).json({
+            message: 'Error al crear notificación',
+            error: 'INTERNAL_SERVER_ERROR',
+            details: error.message
+        });
+    }
+}
+
