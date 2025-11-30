@@ -8,8 +8,12 @@ export async function requireAuth(req, res, next) {
         if (!token) {
             return res.status(401).json({ message: 'No autenticado' });
         }
+        console.log(">>> TOKEN RECIBIDO:", token);
 
         const { data, error } = await supabase.auth.getUser(token);
+        
+        console.log(">>> supabase.getUser() DATA:", data);
+        console.log(">>> supabase.getUser() ERROR:", error);        
         if (error || !data?.user) {
             return res.status(401).json({ message: 'Token inválido' });
         }
