@@ -398,11 +398,11 @@ export async function getValidAccessToken(integration) {
         } else {
             // ERROR TEMPORAL: No actualizar status, solo loguear
             console.warn(`⚠️  [TEMPORAL] Error al refrescar token para usuario ${integration.user_id}:`, error.message);
-            console.warn(`⚠️  El sitio ${config.site_name || config.domain} seguirá funcionando con el token actual`);
+            console.warn(`⚠️  El sitio ${integration.config.site_name || integration.config.domain} seguirá funcionando con el token actual`);
 
             // Intentar usar el token viejo (puede que aún funcione)
             // Si el token viejo también está expirado, fallará en la próxima llamada a Jira
-            return decrypt(config.access_token);
+            return decrypt(integration.config.access_token);
         }
     }
 }

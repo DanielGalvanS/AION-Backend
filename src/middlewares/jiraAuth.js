@@ -2,6 +2,7 @@ import { IntegrationConfig } from '../models/index.js';
 import { decrypt } from '../services/cryptoService.js';
 import * as jiraOAuthService from '../services/jiraOAuthService.js';
 import axios from 'axios';
+import { Op } from 'sequelize';
 
 // Configuración global (fallback)
 const GLOBAL_JIRA_HOST = process.env.JIRA_HOST;
@@ -71,7 +72,7 @@ export async function injectJiraAuth(req, res, next) {
                         integration_type: 'jira',
                         status: 'active'
                     },
-                    order: [['created_at', 'ASC']]
+                    order: [['created_at', 'DESC']]  // ✅ Usar el más reciente en lugar del primero
                 });
             }
         }
@@ -86,21 +87,63 @@ export async function injectJiraAuth(req, res, next) {
             // Detectar tipo de autenticación
             if (config.auth_type === 'oauth') {
                 // AUTENTICACIÓN OAUTH 2.0
-                const accessToken = await jiraOAuthService.getValidAccessToken(userIntegration);
+                try {
+                    const accessToken = await jiraOAuthService.getValidAccessToken(userIntegration);
 
-                jiraClient = axios.create({
-                    baseURL: `https://api.atlassian.com/ex/jira/${config.site_id}/rest/api/${JIRA_API_VERSION}`,
-                    headers: {
-                        'Authorization': `Bearer ${accessToken}`,
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json'
-                    },
-                    timeout: 10000
-                });
+                    jiraClient = axios.create({
+                        baseURL: `https://api.atlassian.com/ex/jira/${config.site_id}/rest/api/${JIRA_API_VERSION}`,
+                        headers: {
+                            'Authorization': `Bearer ${accessToken}`,
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json'
+                        },
+                        timeout: 10000
+                    });
 
-                jiraSource = 'user-oauth';
-                req.jiraDomain = config.site_url.replace('https://', '');
-                req.jiraSiteName = config.site_name;
+                    jiraSource = 'user-oauth';
+                    req.jiraDomain = config.site_url.replace('https://', '');
+                    req.jiraSiteName = config.site_name;
+                } catch (error) {
+                    // Si es un error permanente (refresh token revocado), intentar con otro sitio
+                    if (error.isPermanent) {
+                        console.warn(`⚠️  Sitio ${config.site_name} tiene token revocado. Intentando con otro sitio...`);
+
+                        // Buscar otro sitio activo
+                        const alternateSite = await IntegrationConfig.findOne({
+                            where: {
+                                user_id: userId,
+                                integration_type: 'jira',
+                                status: 'active',
+                                id: { [Op.ne]: userIntegration.id }  // Excluir el actual
+                            },
+                            order: [['created_at', 'DESC']]
+                        });
+
+                        if (alternateSite) {
+                            const altAccessToken = await jiraOAuthService.getValidAccessToken(alternateSite);
+                            const altConfig = alternateSite.config;
+
+                            jiraClient = axios.create({
+                                baseURL: `https://api.atlassian.com/ex/jira/${altConfig.site_id}/rest/api/${JIRA_API_VERSION}`,
+                                headers: {
+                                    'Authorization': `Bearer ${altAccessToken}`,
+                                    'Accept': 'application/json',
+                                    'Content-Type': 'application/json'
+                                },
+                                timeout: 10000
+                            });
+
+                            jiraSource = 'user-oauth';
+                            req.jiraDomain = altConfig.site_url.replace('https://', '');
+                            req.jiraSiteName = altConfig.site_name;
+                        } else {
+                            // No hay otros sitios, fallback a configuración global
+                            throw error;
+                        }
+                    } else {
+                        throw error;
+                    }
+                }
             } else {
                 // AUTENTICACIÓN LEGACY (API TOKEN)
                 const decryptedToken = decrypt(config.api_token);

@@ -165,6 +165,65 @@ export async function searchIssues(jql, fields = [], maxResults = 50, startAt = 
 }
 
 /**
+ * Busca issues con changelog expandido para análisis de workflow
+ * @param {string} projectKey - Key del proyecto
+ * @param {object} options - Opciones de búsqueda
+ */
+export async function searchIssuesWithChangelog(projectKey, options = {}, client = jiraClient) {
+    try {
+        const {
+            sprintId = null,
+            maxResults = 1000,
+            startAt = 0
+        } = options;
+
+        // Construir JQL
+        let jql = `project = ${projectKey}`;
+        if (sprintId) {
+            jql += ` AND sprint = ${sprintId}`;
+        }
+        jql += ' ORDER BY created DESC';
+
+        console.log('Searching issues with changelog:', jql);
+
+        const params = {
+            jql,
+            maxResults,
+            startAt,
+            expand: 'changelog',  // 🔑 KEY: Incluir changelog completo
+            fields: [
+                'summary',
+                'status',
+                'priority',
+                'assignee',
+                'created',
+                'updated',
+                'issuetype',
+                'resolutiondate'
+            ].join(',')
+        };
+
+        const response = await client.get('/search/jql', { params });
+
+        return {
+            total: response.data.total,
+            startAt: response.data.startAt,
+            maxResults: response.data.maxResults,
+            issues: response.data.issues.map(issue => ({
+                id: issue.id,
+                key: issue.key,
+                fields: issue.fields,
+                changelog: issue.changelog  // ✅ Incluir changelog
+            }))
+        };
+    } catch (error) {
+        console.error('Error searching issues with changelog:', error.message);
+        console.error('Response:', error.response?.data);
+        throw new Error(`Error al buscar issues con changelog: ${error.message}`);
+    }
+}
+
+/**
  * Obtiene un issue específico por su key
  */
 export async function getIssue(issueKey, client = jiraClient) {
