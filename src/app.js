@@ -59,9 +59,13 @@ app.use('/api/attachments', attachmentsRoutes);
 app.use('/api/jira', jiraRoutes);
 app.use('/api/integrations', integrationsRoutes);
 
-//Historial de análisis de anomalias
+// Historial de análisis de anomalias
 import analysisHistoryRoutes from './routes/analysisHistory.js';
 app.use('/api/analysis', analysisHistoryRoutes);
+
+// Notificaciones de slack
+import slackRoutes from "./routes/slack.js";
+app.use("/api/slack", slackRoutes);
 
 
 
