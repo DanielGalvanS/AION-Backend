@@ -1,5 +1,7 @@
 import { Notification } from '../models/index.js';
 import { Op } from 'sequelize';
+import { sendSlackMessage } from '../services/slackService.js';
+
 
 /**
  * GET /api/notifications
@@ -247,7 +249,7 @@ export async function createNotification(req, res) {
     try {
         const userId = req.appUser.id;
 
-        const {
+        let {
             title,
             description,
             type,
@@ -262,6 +264,13 @@ export async function createNotification(req, res) {
             });
         }
 
+        // 🔥 Normalización crítica
+        type = type.toLowerCase();
+        if (related_entity_type) {
+            related_entity_type = related_entity_type.toLowerCase();
+        }
+        console.log(">>> DEBUG notification type:", type, "entity:", related_entity_type);
+
         const newNotification = await Notification.create({
             user_id: userId,
             title,
@@ -273,6 +282,16 @@ export async function createNotification(req, res) {
             archived: false
         });
 
+        // 🔥 Integración automática con Slack
+        if (type === "system" && related_entity_type === "log") {
+            console.log(">>> SLACK: Enviando alerta de anomalía…");
+            await sendSlackMessage(
+                `🚨 *Nueva anomalía detectada*\n\n` +
+                `*Descripción:* ${description}\n` +
+                `*ID del Log:* ${related_entity_id}\n`
+            );
+        }
+
         res.status(201).json(newNotification);
     } catch (error) {
         console.error('Error creando notificación:', error);
@@ -283,4 +302,3 @@ export async function createNotification(req, res) {
         });
     }
 }
-
