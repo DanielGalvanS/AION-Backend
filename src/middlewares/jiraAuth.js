@@ -100,6 +100,41 @@ export async function injectJiraAuth(req, res, next) {
                         timeout: 10000
                     });
 
+                    // Interceptor para retry automático en caso de 401
+                    const currentIntegration = userIntegration;
+                    jiraClient.interceptors.response.use(
+                        response => response,
+                        async error => {
+                            const originalRequest = error.config;
+
+                            // Si es 401 y no hemos reintentado ya
+                            if (error.response?.status === 401 && !originalRequest._retry) {
+                                originalRequest._retry = true;
+
+                                console.log(`🔄 [jiraAuth] 401 recibido, refrescando token y reintentando...`);
+
+                                try {
+                                    // Recargar integración para tener datos frescos
+                                    await currentIntegration.reload();
+
+                                    // Obtener nuevo token (forzará refresh si es necesario)
+                                    const newToken = await jiraOAuthService.getValidAccessToken(currentIntegration);
+
+                                    // Actualizar header y reintentar
+                                    originalRequest.headers.Authorization = `Bearer ${newToken}`;
+
+                                    console.log(`✅ [jiraAuth] Token refrescado, reintentando request...`);
+                                    return axios(originalRequest);
+                                } catch (refreshError) {
+                                    console.error(`❌ [jiraAuth] Error al refrescar token en retry:`, refreshError.message);
+                                    return Promise.reject(refreshError);
+                                }
+                            }
+
+                            return Promise.reject(error);
+                        }
+                    );
+
                     jiraSource = 'user-oauth';
                     req.jiraDomain = config.site_url.replace('https://', '');
                     req.jiraSiteName = config.site_name;
@@ -132,6 +167,29 @@ export async function injectJiraAuth(req, res, next) {
                                 },
                                 timeout: 10000
                             });
+
+                            // Interceptor para retry automático en sitio alternativo
+                            const altIntegration = alternateSite;
+                            jiraClient.interceptors.response.use(
+                                response => response,
+                                async error => {
+                                    const originalRequest = error.config;
+                                    if (error.response?.status === 401 && !originalRequest._retry) {
+                                        originalRequest._retry = true;
+                                        console.log(`🔄 [jiraAuth] 401 en sitio alternativo, refrescando...`);
+                                        try {
+                                            await altIntegration.reload();
+                                            const newToken = await jiraOAuthService.getValidAccessToken(altIntegration);
+                                            originalRequest.headers.Authorization = `Bearer ${newToken}`;
+                                            return axios(originalRequest);
+                                        } catch (refreshError) {
+                                            console.error(`❌ [jiraAuth] Error en retry sitio alternativo:`, refreshError.message);
+                                            return Promise.reject(refreshError);
+                                        }
+                                    }
+                                    return Promise.reject(error);
+                                }
+                            );
 
                             jiraSource = 'user-oauth';
                             req.jiraDomain = altConfig.site_url.replace('https://', '');

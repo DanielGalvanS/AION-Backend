@@ -20,6 +20,10 @@ const JIRA_SCOPES = [
     'offline_access'
 ].join(' ');
 
+// Lock para evitar race conditions en refresh de tokens
+// Key: viserId, Value: Promise que se resuelve cuando termina el refresh
+const refreshLocks = new Map();
+
 /**
  * Genera URL de autorización de Atlassian
  * @param {string} userId - ID del usuario para vincular después
@@ -169,7 +173,9 @@ export async function refreshAccessToken(refreshToken, retryCount = 0) {
         const statusCode = error.response?.status;
 
         // Detectar tipo de error
-        const isRevoked = errorData?.error === 'invalid_grant';
+        const isRevoked = errorData?.error === 'invalid_grant' ||
+                          errorData?.error === 'unauthorized_client' ||
+                          errorData?.error_description?.includes('refresh_token');
         const isConfigError = errorData?.error === 'invalid_client';
         const isNetworkError = !error.response || statusCode >= 500 || error.code === 'ECONNABORTED';
 
@@ -343,22 +349,50 @@ export async function saveMultipleSites(userId, tokens, sites) {
 
 /**
  * Obtiene un access token válido (renovándolo si expiró)
+ * Incluye lock para evitar race conditions cuando múltiples requests
+ * intentan refrescar el mismo token simultáneamente.
  * @param {Object} integration - IntegrationConfig del usuario
  * @returns {Promise<string>} Access token válido
  */
 export async function getValidAccessToken(integration) {
-    try {
-        const config = integration.config;
-        const expiresAt = new Date(config.expires_at);
+    const userId = integration.user_id;
+    const siteId = integration.site_id || 'default';
+    const lockKey = `${userId}:${siteId}`;
 
-        // Si el token todavía es válido (con 5 min de margen)
-        const fiveMinutes = 5 * 60 * 1000;
-        if (Date.now() < expiresAt.getTime() - fiveMinutes) {
-            return decrypt(config.access_token);
+    // Si ya hay un refresh en progreso para este usuario/sitio, esperar
+    if (refreshLocks.has(lockKey)) {
+        console.log(`⏳ Esperando refresh en progreso para ${lockKey}...`);
+        try {
+            await refreshLocks.get(lockKey);
+            // Recargar la integración con el token actualizado
+            await integration.reload();
+            console.log(`✅ Refresh completado por otro proceso, usando token actualizado`);
+            return decrypt(integration.config.access_token);
+        } catch (waitError) {
+            // El refresh falló, pero intentamos de nuevo por si acaso
+            console.warn(`⚠️ El refresh en progreso falló, reintentando...`);
         }
+    }
 
-        // Token expirado, renovar
-        console.log(`♻️  Renovando access token para usuario ${integration.user_id} (sitio: ${config.site_name || config.domain})`);
+    const config = integration.config;
+    const expiresAt = new Date(config.expires_at);
+    const fiveMinutes = 5 * 60 * 1000;
+
+    // Si el token todavía es válido (con 5 min de margen)
+    if (Date.now() < expiresAt.getTime() - fiveMinutes) {
+        return decrypt(config.access_token);
+    }
+
+    // Token expirado, crear lock y refrescar
+    let resolveLock, rejectLock;
+    const lockPromise = new Promise((resolve, reject) => {
+        resolveLock = resolve;
+        rejectLock = reject;
+    });
+    refreshLocks.set(lockKey, lockPromise);
+
+    try {
+        console.log(`♻️  Renovando access token para usuario ${userId} (sitio: ${config.site_name || config.domain})`);
 
         const newTokens = await refreshAccessToken(config.refresh_token);
 
@@ -376,14 +410,18 @@ export async function getValidAccessToken(integration) {
             error_message: null // Limpiar errores previos
         });
 
-        console.log(`✅ Token refrescado exitosamente para usuario ${integration.user_id}`);
+        console.log(`✅ Token refrescado exitosamente para usuario ${userId}`);
 
+        resolveLock(); // Notificar a otros requests que el refresh terminó
         return newTokens.access_token;
+
     } catch (error) {
+        rejectLock(error); // Notificar a otros requests que el refresh falló
+
         // Distinguir entre errores permanentes y temporales
         if (error.isPermanent || error.name === 'RefreshTokenRevokedError' || error.name === 'OAuthConfigError') {
             // ERROR PERMANENTE: Refresh token revocado o config inválida
-            console.error(`❌ [PERMANENTE] Error al refrescar token para usuario ${integration.user_id}:`, error.message);
+            console.error(`❌ [PERMANENTE] Error al refrescar token para usuario ${userId}:`, error.message);
 
             await integration.update({
                 status: 'inactive',
@@ -396,13 +434,23 @@ export async function getValidAccessToken(integration) {
             permanentError.isPermanent = true;
             throw permanentError;
         } else {
-            // ERROR TEMPORAL: No actualizar status, solo loguear
-            console.warn(`⚠️  [TEMPORAL] Error al refrescar token para usuario ${integration.user_id}:`, error.message);
-            console.warn(`⚠️  El sitio ${integration.config.site_name || integration.config.domain} seguirá funcionando con el token actual`);
+            // ERROR TEMPORAL: Verificar si el token viejo aún sirve
+            console.warn(`⚠️  [TEMPORAL] Error al refrescar token para usuario ${userId}:`, error.message);
 
-            // Intentar usar el token viejo (puede que aún funcione)
-            // Si el token viejo también está expirado, fallará en la próxima llamada a Jira
+            // Si el token ya expiró, no tiene sentido retornarlo
+            if (Date.now() >= expiresAt.getTime()) {
+                console.error(`❌ Token expirado y no se pudo refrescar`);
+                const expiredError = new Error('Token expired and refresh failed. Please try again or reconnect.');
+                expiredError.isPermanent = false;
+                throw expiredError;
+            }
+
+            // Token aún válido (dentro del margen de 5 min), usarlo
+            console.warn(`⚠️  Usando token existente (aún válido por ${Math.round((expiresAt.getTime() - Date.now()) / 1000)}s)`);
             return decrypt(integration.config.access_token);
         }
+    } finally {
+        // Siempre limpiar el lock
+        refreshLocks.delete(lockKey);
     }
 }
