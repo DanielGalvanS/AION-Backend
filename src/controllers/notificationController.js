@@ -2,7 +2,6 @@ import { Notification } from '../models/index.js';
 import { Op } from 'sequelize';
 import { sendSlackMessage } from '../services/slackService.js';
 
-
 /**
  * GET /api/notifications
  * Lista las notificaciones del usuario actual
@@ -248,8 +247,7 @@ export async function deleteNotification(req, res) {
 export async function createNotification(req, res) {
     try {
         const userId = req.appUser.id;
-
-        let {
+        const {
             title,
             description,
             type,
@@ -257,19 +255,22 @@ export async function createNotification(req, res) {
             related_entity_id
         } = req.body;
 
+        console.log('═══════════════════════════════════════════════════');
+        console.log('📝 CREAR NOTIFICACIÓN - INICIO');
+        console.log('═══════════════════════════════════════════════════');
+        console.log('Usuario ID:', userId);
+        console.log('Título:', title);
+        console.log('Tipo:', type);
+        console.log('Entity Type:', related_entity_type);
+        console.log('Entity ID:', related_entity_id);
+
         if (!title || !description || !type) {
+            console.log('❌ Error: Faltan campos obligatorios');
             return res.status(400).json({
-                message: 'Faltan campos obligatorios',
-                error: 'VALIDATION_ERROR'
+                error: 'VALIDATION_ERROR',
+                message: 'Faltan campos obligatorios'
             });
         }
-
-        // 🔥 Normalización crítica
-        type = type.toLowerCase();
-        if (related_entity_type) {
-            related_entity_type = related_entity_type.toLowerCase();
-        }
-        console.log(">>> DEBUG notification type:", type, "entity:", related_entity_type);
 
         const newNotification = await Notification.create({
             user_id: userId,
@@ -282,23 +283,64 @@ export async function createNotification(req, res) {
             archived: false
         });
 
-        // 🔥 Integración automática con Slack
-        if (type === "system" && related_entity_type === "log") {
-            console.log(">>> SLACK: Enviando alerta de anomalía…");
-            await sendSlackMessage(
-                `🚨 *Nueva anomalía detectada*\n\n` +
-                `*Descripción:* ${description}\n` +
-                `*ID del Log:* ${related_entity_id}\n`
-            );
+        console.log('✅ Notificación creada en DB:', newNotification.id);
+
+        // 🚨 Verificar si debe notificar a Slack
+        console.log('───────────────────────────────────────────────────');
+        console.log('🔍 VERIFICANDO CONDICIONES PARA SLACK');
+        console.log('───────────────────────────────────────────────────');
+        console.log('type === "system"?', type === "system");
+        console.log('related_entity_type === "log"?', related_entity_type === "log");
+
+        const shouldNotifySlack = type === "system" && related_entity_type === "log";
+
+        console.log('🎯 ¿Enviar a Slack?', shouldNotifySlack);
+
+        if (shouldNotifySlack) {
+            console.log('───────────────────────────────────────────────────');
+            console.log('📢 PREPARANDO ENVÍO A SLACK');
+            console.log('───────────────────────────────────────────────────');
+
+            const slackText = `🚨 *Nueva anomalía crítica detectada*\n\n*${title}*\n${description}\n\n_ID: ${newNotification.id}_`;
+            const channel = process.env.SLACK_CHANNEL_ID || "C0A0T9TEAR2";
+
+            console.log('📤 Canal Slack:', channel);
+            console.log('📝 Token configurado:', process.env.SLACK_BOT_TOKEN ? 'SÍ' : 'NO');
+            console.log('📄 Mensaje a enviar:', slackText);
+
+            try {
+                console.log('🚀 Llamando a sendSlackMessage...');
+                const slackResult = await sendSlackMessage(slackText, channel);
+                
+                if (slackResult) {
+                    console.log('✅ ¡Mensaje enviado exitosamente a Slack!');
+                } else {
+                    console.log('❌ sendSlackMessage retornó false');
+                }
+            } catch (slackError) {
+                console.error('🔥 ERROR AL ENVIAR A SLACK:');
+                console.error('Mensaje de error:', slackError.message);
+                console.error('Stack:', slackError.stack);
+                // No fallar la creación de notificación si Slack falla
+            }
+        } else {
+            console.log('⏭️  No se requiere notificación a Slack');
+            console.log('   - type:', type);
+            console.log('   - related_entity_type:', related_entity_type);
         }
 
+        console.log('═══════════════════════════════════════════════════');
+        console.log('📝 CREAR NOTIFICACIÓN - FIN');
+        console.log('═══════════════════════════════════════════════════\n');
+
         res.status(201).json(newNotification);
+
     } catch (error) {
-        console.error('Error creando notificación:', error);
+        console.error("❌ ERROR GENERAL CREANDO NOTIFICACIÓN:");
+        console.error(error);
         res.status(500).json({
-            message: 'Error al crear notificación',
-            error: 'INTERNAL_SERVER_ERROR',
-            details: error.message
+            error: "INTERNAL_SERVER_ERROR",
+            message: error.message
         });
     }
 }
