@@ -12,8 +12,11 @@ import {
     updateIssue,
     addComment,
     getMetadata,
-    getAssignableUsers
+    getAssignableUsers,
+    getIssueTransitions,
+    transitionIssue
 } from '../controllers/jiraController.js';
+import { getWorkflowAnalysis } from '../controllers/workflowController.js';
 
 const router = express.Router();
 
@@ -46,5 +49,12 @@ router.post('/issues/:key/comment', addComment);
 // Metadata y utilidades
 router.get('/metadata', getMetadata);
 router.get('/users/assignable', getAssignableUsers);
+
+// Transiciones de workflow
+router.get('/issues/:key/transitions', getIssueTransitions);
+router.post('/issues/:key/transition', transitionIssue);
+
+// Análisis de workflow
+router.get('/workflow/analysis', getWorkflowAnalysis);
 
 export default router;
