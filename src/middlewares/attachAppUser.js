@@ -5,18 +5,9 @@ export async function attachAppUser(req, res, next) {
     try {
         const supabaseUser = req.user; // viene de requireAuth
 
-        console.log(">>> attachAppUser: supabaseUser:", {
-            id: supabaseUser?.id,
-            email: supabaseUser?.email
-        });
-
         if (!supabaseUser?.email || !supabaseUser?.id) {
-            console.log(">>> attachAppUser: usuario inválido");
             return res.status(401).json({ message: 'No autenticado' });
         }
-
-        // 🔍 DEBUG: mostrar qué se va a buscar en BD
-        console.log(">>> BUSCANDO User con id:", supabaseUser.id);
 
         const [appUser, created] = await User.findOrCreate({
             where: { id: supabaseUser.id }, // 👈 TIENE QUE COINCIDIR CON TU MODELO
@@ -30,12 +21,6 @@ export async function attachAppUser(req, res, next) {
                 updated_at: new Date(),
                 last_activity_at: new Date(),
             },
-        });
-
-        console.log(">>> appUser encontrado/creado:", {
-            id: appUser?.id,
-            active: appUser?.active,
-            created
         });
 
         // Si existe pero está desactivado → bloquear
