@@ -6,6 +6,7 @@ import * as jiraService from '../services/jiraService.js';
  */
 export async function testConnection(req, res) {
     try {
+        // Usar cliente inyectado por middleware (usuario o global)
         const response = await req.jiraClient.get('/myself');
 
         res.json({
@@ -33,8 +34,11 @@ export async function testConnection(req, res) {
  */
 export async function listProjects(req, res) {
     try {
+        // Usar cliente inyectado por middleware
         const response = await req.jiraClient.get('/project', {
-            params: { expand: 'description,lead' }
+            params: {
+                expand: 'description,lead'
+            }
         });
 
         const projects = response.data.map(project => ({
@@ -61,6 +65,7 @@ export async function listProjects(req, res) {
 
 /**
  * GET /api/jira/projects/:key
+ * Obtiene información de un proyecto específico
  */
 export async function getProject(req, res) {
     try {
@@ -79,7 +84,15 @@ export async function getProject(req, res) {
 
 /**
  * GET /api/jira/issues
- * Construye JQL correctamente y evita errores 500
+ * Busca issues usando JQL
+ * Query params:
+ * - jql: Query en formato JQL (opcional)
+ * - projectKey: Filtrar por proyecto (opcional)
+ * - status: Filtrar por estado (opcional)
+ * - assignee: Filtrar por asignado (opcional)
+ * - issueType: Filtrar por tipo (opcional)
+ * - maxResults: Límite de resultados (default: 50)
+ * - startAt: Offset para paginación (default: 0)
  */
 export async function searchIssues(req, res) {
     try {
@@ -93,36 +106,27 @@ export async function searchIssues(req, res) {
             startAt = 0
         } = req.query;
 
-        const jiraUser = req.jiraUser || null;
-
+        // Construir JQL si no se proporciona directamente
         let finalJql = jql;
-
         if (!finalJql) {
             const conditions = [];
-
-            if (projectKey) conditions.push(`project = "${projectKey}"`);
+            if (projectKey) conditions.push(`project = ${projectKey}`);
             if (status) conditions.push(`status = "${status}"`);
-
             if (assignee) {
-                if (assignee === "currentUser()") {
-                    if (jiraUser?.accountId) {
-                        conditions.push(`assignee = "${jiraUser.accountId}"`);
-                    }
-                } else if (assignee === "unassigned") {
-                    conditions.push("assignee IS EMPTY");
+                if (assignee === 'currentUser()') {
+                    conditions.push('assignee = currentUser()');
+                } else if (assignee === 'unassigned') {
+                    conditions.push('assignee is EMPTY');
                 } else {
-                    conditions.push(`assignee = "${assignee}"`);
+                    conditions.push(`assignee = ${assignee}`);
                 }
             }
-
             if (issueType) conditions.push(`type = "${issueType}"`);
 
             finalJql = conditions.length > 0
-                ? conditions.join(" AND ")
-                : "ORDER BY created DESC";
+                ? conditions.join(' AND ')
+                : 'ORDER BY created DESC';
         }
-
-        console.log("🔍 JQL Final:", finalJql);
 
         const result = await jiraService.searchIssues(
             finalJql,
@@ -134,47 +138,9 @@ export async function searchIssues(req, res) {
 
         res.json(result);
     } catch (error) {
-        console.error("❌ Error searching issues:", error.message);
-        console.error("📥 Response:", error.response?.data);
-
+        console.error('Error searching issues:', error);
         res.status(500).json({
-            message: "Error al buscar issues",
-            error: error.message,
-            jiraError: error.response?.data || null
-        });
-    }
-}
-
-/**
- * GET /api/jira/search
- * JQL directo
- */
-export async function searchIssuesJQL(req, res) {
-    try {
-        const { jql, fields, maxResults = 50, startAt = 0 } = req.query;
-
-        if (!jql) {
-            return res.status(400).json({
-                message: 'jql es requerido',
-                error: 'VALIDATION_ERROR'
-            });
-        }
-
-        const fieldsArray = fields ? fields.split(',').filter(f => f) : [];
-
-        const result = await jiraService.searchIssues(
-            jql,
-            fieldsArray,
-            parseInt(maxResults),
-            parseInt(startAt),
-            req.jiraClient
-        );
-
-        res.json(result);
-    } catch (error) {
-        console.error('Error searching with JQL:', error);
-        res.status(500).json({
-            message: 'Error al buscar con JQL',
+            message: 'Error al buscar issues',
             error: error.message
         });
     }
@@ -182,6 +148,7 @@ export async function searchIssuesJQL(req, res) {
 
 /**
  * GET /api/jira/issues/:key
+ * Obtiene un issue específico
  */
 export async function getIssue(req, res) {
     try {
@@ -200,6 +167,16 @@ export async function getIssue(req, res) {
 
 /**
  * POST /api/jira/issues
+ * Crea un nuevo issue
+ * Body esperado:
+ * {
+ *   projectKey: "PROJ",
+ *   summary: "Título del issue",
+ *   description: "Descripción",
+ *   issueType: "Task|Bug|Story",
+ *   priority: "High|Medium|Low" (opcional),
+ *   assignee: "accountId" (opcional)
+ * }
  */
 export async function createIssue(req, res) {
     try {
@@ -209,10 +186,10 @@ export async function createIssue(req, res) {
             description,
             issueType = 'Task',
             priority,
-            assignee,
-            labels = []
+            assignee
         } = req.body;
 
+        // Validaciones
         if (!projectKey || !summary) {
             return res.status(400).json({
                 message: 'projectKey y summary son requeridos',
@@ -220,6 +197,7 @@ export async function createIssue(req, res) {
             });
         }
 
+        // Construir objeto para Jira API
         const issueData = {
             fields: {
                 project: { key: projectKey },
@@ -232,16 +210,27 @@ export async function createIssue(req, res) {
             issueData.fields.description = {
                 type: 'doc',
                 version: 1,
-                content: [{
-                    type: 'paragraph',
-                    content: [{ type: 'text', text: description }]
-                }]
+                content: [
+                    {
+                        type: 'paragraph',
+                        content: [
+                            {
+                                type: 'text',
+                                text: description
+                            }
+                        ]
+                    }
+                ]
             };
         }
 
-        if (priority) issueData.fields.priority = { name: priority };
-        if (assignee) issueData.fields.assignee = { accountId: assignee };
-        if (labels.length > 0) issueData.fields.labels = labels;
+        if (priority) {
+            issueData.fields.priority = { name: priority };
+        }
+
+        if (assignee) {
+            issueData.fields.assignee = { accountId: assignee };
+        }
 
         const result = await jiraService.createIssue(issueData, req.jiraClient);
 
@@ -260,30 +249,58 @@ export async function createIssue(req, res) {
 
 /**
  * PUT /api/jira/issues/:key
+ * Actualiza un issue existente
+ * Body esperado:
+ * {
+ *   summary: "Nuevo título" (opcional),
+ *   description: "Nueva descripción" (opcional),
+ *   status: "In Progress" (opcional),
+ *   priority: "High" (opcional),
+ *   assignee: "accountId" (opcional)
+ * }
  */
 export async function updateIssue(req, res) {
     try {
         const { key } = req.params;
-        const { summary, description, priority, assignee } = req.body;
+        const {
+            summary,
+            description,
+            priority,
+            assignee
+        } = req.body;
 
+        // Construir objeto de actualización
         const updateData = { fields: {} };
 
-        if (summary) updateData.fields.summary = summary;
+        if (summary) {
+            updateData.fields.summary = summary;
+        }
 
         if (description) {
             updateData.fields.description = {
                 type: 'doc',
                 version: 1,
-                content: [{
-                    type: 'paragraph',
-                    content: [{ type: 'text', text: description }]
-                }]
+                content: [
+                    {
+                        type: 'paragraph',
+                        content: [
+                            {
+                                type: 'text',
+                                text: description
+                            }
+                        ]
+                    }
+                ]
             };
         }
 
-        if (priority) updateData.fields.priority = { name: priority };
-        if (assignee !== undefined)
+        if (priority) {
+            updateData.fields.priority = { name: priority };
+        }
+
+        if (assignee !== undefined) {
             updateData.fields.assignee = assignee ? { accountId: assignee } : null;
+        }
 
         const result = await jiraService.updateIssue(key, updateData, req.jiraClient);
 
@@ -302,6 +319,7 @@ export async function updateIssue(req, res) {
 
 /**
  * POST /api/jira/issues/:key/comment
+ * Agrega un comentario a un issue
  */
 export async function addComment(req, res) {
     try {
@@ -332,6 +350,9 @@ export async function addComment(req, res) {
 
 /**
  * GET /api/jira/metadata
+ * Obtiene metadata útil (statuses, priorities, etc)
+ * Query params:
+ * - projectKey: Para obtener issue types del proyecto (opcional)
  */
 export async function getMetadata(req, res) {
     try {
@@ -359,6 +380,7 @@ export async function getMetadata(req, res) {
 
 /**
  * GET /api/jira/users/assignable
+ * Obtiene usuarios asignables para un proyecto
  */
 export async function getAssignableUsers(req, res) {
     try {
@@ -384,6 +406,8 @@ export async function getAssignableUsers(req, res) {
 
 /**
  * GET /api/jira/issues/:key/transitions
+ * Obtiene las transiciones disponibles para un issue específico
+ * Las transiciones dependen del workflow y estado actual del issue
  */
 export async function getIssueTransitions(req, res) {
     try {
@@ -391,19 +415,23 @@ export async function getIssueTransitions(req, res) {
 
         console.log(`[getIssueTransitions] Obteniendo transiciones para issue: ${key}`);
 
+        // Llamar a Jira API para obtener transiciones disponibles
         const response = await req.jiraClient.get(`/issue/${key}/transitions`);
 
-        const transitions = response.data.transitions.map(t => ({
-            id: t.id,
-            name: t.name,
+        // Formatear respuesta
+        const transitions = response.data.transitions.map(transition => ({
+            id: transition.id,
+            name: transition.name,
             to: {
-                id: t.to.id,
-                name: t.to.name,
-                statusCategory: t.to.statusCategory.key,
-                iconUrl: t.to.iconUrl
+                id: transition.to.id,
+                name: transition.to.name,
+                statusCategory: transition.to.statusCategory.key,
+                iconUrl: transition.to.iconUrl
             },
-            hasScreen: t.hasScreen || false
+            hasScreen: transition.hasScreen || false
         }));
+
+        console.log(`[getIssueTransitions] ${transitions.length} transiciones disponibles para ${key}`);
 
         res.json({
             issueKey: key,
@@ -411,11 +439,11 @@ export async function getIssueTransitions(req, res) {
             totalTransitions: transitions.length
         });
     } catch (error) {
-        console.error(`[getIssueTransitions] Error:`, error.message);
+        console.error(`[getIssueTransitions] Error obteniendo transiciones para ${req.params.key}:`, error.message);
 
         const status = error.response?.status === 404 ? 404 : 500;
         res.status(status).json({
-            message: status === 404
+            message: error.response?.status === 404
                 ? `Issue ${req.params.key} no encontrado`
                 : 'Error al obtener transiciones',
             error: error.message
@@ -425,12 +453,15 @@ export async function getIssueTransitions(req, res) {
 
 /**
  * POST /api/jira/issues/:key/transition
+ * Ejecuta una transición de workflow en un issue
+ * Body esperado: { transitionId: "21" }
  */
 export async function transitionIssue(req, res) {
     try {
         const { key } = req.params;
         const { transitionId } = req.body;
 
+        // Validaciones
         if (!transitionId) {
             return res.status(400).json({
                 message: 'transitionId es requerido',
@@ -440,37 +471,47 @@ export async function transitionIssue(req, res) {
 
         console.log(`[transitionIssue] Ejecutando transición ${transitionId} en issue ${key}`);
 
+        // Ejecutar transición en Jira
         await req.jiraClient.post(`/issue/${key}/transitions`, {
-            transition: { id: transitionId }
+            transition: {
+                id: transitionId
+            }
         });
 
-        const updated = await req.jiraClient.get(`/issue/${key}`, {
-            params: { fields: 'status,summary' }
+        // Obtener el issue actualizado para devolver el nuevo estado
+        const updatedIssue = await req.jiraClient.get(`/issue/${key}`, {
+            params: {
+                fields: 'status,summary'
+            }
         });
 
         const newStatus = {
-            id: updated.data.fields.status.id,
-            name: updated.data.fields.status.name,
-            statusCategory: updated.data.fields.status.statusCategory.key,
-            iconUrl: updated.data.fields.status.iconUrl
+            id: updatedIssue.data.fields.status.id,
+            name: updatedIssue.data.fields.status.name,
+            statusCategory: updatedIssue.data.fields.status.statusCategory.key,
+            iconUrl: updatedIssue.data.fields.status.iconUrl
         };
+
+        console.log(`[transitionIssue] ✅ Issue ${key} transicionado a: ${newStatus.name}`);
 
         res.json({
             success: true,
             message: `Issue ${key} actualizado exitosamente`,
             issue: {
-                key: updated.data.key,
-                summary: updated.data.fields.summary,
+                key: updatedIssue.data.key,
+                summary: updatedIssue.data.fields.summary,
                 status: newStatus
             }
         });
     } catch (error) {
-        console.error(`[transitionIssue] Error:`, error.message);
+        console.error(`[transitionIssue] Error al transicionar issue ${req.params.key}:`, error.message);
 
+        // Manejar errores específicos de Jira
         if (error.response?.status === 400) {
+            const errorMessages = error.response.data.errorMessages || [];
             return res.status(400).json({
                 message: 'Transición inválida',
-                error: error.response.data.errorMessages?.join(', ') || 'Transición no válida',
+                error: errorMessages.join(', ') || 'La transición no es válida para el estado actual del issue',
                 details: error.response.data
             });
         }
