@@ -12,11 +12,16 @@ const ATLASSIAN_AUTH_URL = 'https://auth.atlassian.com/authorize';
 const ATLASSIAN_TOKEN_URL = 'https://auth.atlassian.com/oauth/token';
 const ATLASSIAN_RESOURCES_URL = 'https://api.atlassian.com/oauth/token/accessible-resources';
 
-// Scopes solo para Jira
+// Scopes para Jira (incluyendo Jira Software/Agile)
 const JIRA_SCOPES = [
+    // Jira Platform - acceso completo
     'read:jira-work',
     'write:jira-work',
     'read:jira-user',
+    // Classic scopes - incluyen Agile API
+    'manage:jira-project',
+    'manage:jira-configuration',
+    // Offline access para refresh tokens
     'offline_access'
 ].join(' ');
 
@@ -43,9 +48,8 @@ export function getAuthorizationUrl(userId) {
         scope: JIRA_SCOPES,
         redirect_uri: OAUTH_CALLBACK_URL,
         state,
-        response_type: 'code'
-        // Removido 'prompt: consent' para que Atlassian maneje el flujo completo
-        // Esto evita redirección al home cuando el usuario no está logueado
+        response_type: 'code',
+        prompt: 'consent'  // FORZAR re-consent para obtener nuevos scopes
     });
 
     return `${ATLASSIAN_AUTH_URL}?${params.toString()}`;
@@ -96,6 +100,18 @@ export async function exchangeCodeForTokens(code) {
                 'Content-Type': 'application/json'
             }
         });
+
+        console.log(`🔐 [exchangeCodeForTokens] Scopes solicitados: ${JIRA_SCOPES}`);
+        console.log(`🔐 [exchangeCodeForTokens] Scopes otorgados: ${response.data.scope}`);
+
+        // Verificar si hay scopes faltantes
+        const requestedScopes = JIRA_SCOPES.split(' ');
+        const grantedScopes = response.data.scope?.split(' ') || [];
+        const missingScopes = requestedScopes.filter(s => !grantedScopes.includes(s));
+        if (missingScopes.length > 0) {
+            console.warn(`⚠️  [exchangeCodeForTokens] Scopes NO otorgados: ${missingScopes.join(', ')}`);
+            console.warn(`   Verifica que estén habilitados en la App de Atlassian Developer Console`);
+        }
 
         return {
             access_token: response.data.access_token,
@@ -366,11 +382,25 @@ export async function getValidAccessToken(integration) {
             await refreshLocks.get(lockKey);
             // Recargar la integración con el token actualizado
             await integration.reload();
+
+            // Verificar si el refresh fue exitoso o falló
+            if (integration.status === 'inactive') {
+                console.error(`❌ Refresh falló - integración marcada como inactive`);
+                const permanentError = new Error('Authentication expired. Please reconnect your Jira account.');
+                permanentError.isPermanent = true;
+                permanentError.code = 'JIRA_TOKEN_REVOKED';
+                throw permanentError;
+            }
+
             console.log(`✅ Refresh completado por otro proceso, usando token actualizado`);
             return decrypt(integration.config.access_token);
         } catch (waitError) {
-            // El refresh falló, pero intentamos de nuevo por si acaso
-            console.warn(`⚠️ El refresh en progreso falló, reintentando...`);
+            // Error al esperar el lock
+            console.warn(`⚠️ Error esperando lock:`, waitError.message);
+            if (waitError.isPermanent) {
+                throw waitError;
+            }
+            // Continuar e intentar refrescar nosotros mismos
         }
     }
 
@@ -416,22 +446,50 @@ export async function getValidAccessToken(integration) {
         return newTokens.access_token;
 
     } catch (error) {
-        rejectLock(error); // Notificar a otros requests que el refresh falló
+        console.log(`🔴 DEBUG: catch de getValidAccessToken ejecutado. Error: ${error.name} - ${error.message}`);
+
+        // Notificar a otros requests que el refresh falló
+        // Usamos resolveLock en lugar de rejectLock para evitar unhandled rejections en Node.js v25
+        // Los otros procesos verificarán el status de la integración
+        try {
+            resolveLock();
+        } catch (lockError) {
+            console.error('Error resolviendo lock:', lockError.message);
+        }
 
         // Distinguir entre errores permanentes y temporales
         if (error.isPermanent || error.name === 'RefreshTokenRevokedError' || error.name === 'OAuthConfigError') {
-            // ERROR PERMANENTE: Refresh token revocado o config inválida
+
+            // ANTES de marcar como permanente, verificar si otro proceso ya refrescó
+            if (error.name === 'RefreshTokenRevokedError') {
+                const oldRefreshToken = config.refresh_token;
+                await integration.reload();
+                const newRefreshToken = integration.config.refresh_token;
+
+                // Si el refresh_token cambió, otro proceso ya refrescó exitosamente
+                if (oldRefreshToken !== newRefreshToken) {
+                    console.log(`🔄 [getValidAccessToken] Otro proceso ya refrescó el token, usando el nuevo...`);
+                    return decrypt(integration.config.access_token);
+                }
+            }
+
+            // ERROR PERMANENTE: Refresh token realmente revocado o config inválida
             console.error(`❌ [PERMANENTE] Error al refrescar token para usuario ${userId}:`, error.message);
 
-            await integration.update({
-                status: 'inactive',
-                error_message: error.name === 'RefreshTokenRevokedError'
-                    ? 'Refresh token revocado. Por favor reconecta este sitio.'
-                    : 'Configuración OAuth inválida. Contacta soporte.'
-            });
+            try {
+                await integration.update({
+                    status: 'inactive',
+                    error_message: error.name === 'RefreshTokenRevokedError'
+                        ? 'Refresh token revocado. Por favor reconecta este sitio.'
+                        : 'Configuración OAuth inválida. Contacta soporte.'
+                });
+            } catch (updateError) {
+                console.error('Error actualizando status de integración:', updateError.message);
+            }
 
             const permanentError = new Error('Authentication expired. Please reconnect your Jira account.');
             permanentError.isPermanent = true;
+            permanentError.code = 'JIRA_TOKEN_REVOKED';
             throw permanentError;
         } else {
             // ERROR TEMPORAL: Verificar si el token viejo aún sirve

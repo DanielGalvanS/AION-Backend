@@ -144,15 +144,20 @@ export async function injectJiraAuth(req, res, next) {
                         console.warn(`⚠️  Sitio ${config.site_name} tiene token revocado. Intentando con otro sitio...`);
 
                         // Buscar otro sitio activo
-                        const alternateSite = await IntegrationConfig.findOne({
-                            where: {
-                                user_id: userId,
-                                integration_type: 'jira',
-                                status: 'active',
-                                id: { [Op.ne]: userIntegration.id }  // Excluir el actual
-                            },
-                            order: [['created_at', 'DESC']]
-                        });
+                        let alternateSite = null;
+                        try {
+                            alternateSite = await IntegrationConfig.findOne({
+                                where: {
+                                    user_id: userId,
+                                    integration_type: 'jira',
+                                    status: 'active',
+                                    id: { [Op.ne]: userIntegration.id }  // Excluir el actual
+                                },
+                                order: [['created_at', 'DESC']]
+                            });
+                        } catch (dbError) {
+                            console.error('Error buscando sitio alternativo:', dbError);
+                        }
 
                         if (alternateSite) {
                             const altAccessToken = await jiraOAuthService.getValidAccessToken(alternateSite);
@@ -195,11 +200,22 @@ export async function injectJiraAuth(req, res, next) {
                             req.jiraDomain = altConfig.site_url.replace('https://', '');
                             req.jiraSiteName = altConfig.site_name;
                         } else {
-                            // No hay otros sitios, fallback a configuración global
-                            throw error;
+                            // No hay otros sitios activos - devolver error 401
+                            console.error(`❌ Token revocado y sin sitios alternativos para usuario ${userId}`);
+                            return res.status(401).json({
+                                error: 'Jira authentication expired',
+                                message: 'Tu conexión con Jira ha expirado. Por favor reconecta tu cuenta.',
+                                code: 'JIRA_TOKEN_REVOKED',
+                                hint: 'POST /api/integrations/jira/oauth/authorize'
+                            });
                         }
                     } else {
-                        throw error;
+                        // Error no permanente - propagar para manejo genérico
+                        console.error('Error OAuth no permanente:', error.message);
+                        return res.status(500).json({
+                            error: 'Jira authentication error',
+                            message: error.message
+                        });
                     }
                 }
             } else {
