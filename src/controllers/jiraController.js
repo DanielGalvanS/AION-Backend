@@ -147,6 +147,47 @@ export async function searchIssues(req, res) {
 }
 
 /**
+ * GET /api/jira/search
+ * Busca issues usando JQL directo (para búsquedas avanzadas)
+ * Query params:
+ * - jql: Query JQL (requerido)
+ * - fields: Campos a retornar (opcional, separados por coma)
+ * - maxResults: Límite (default: 50)
+ * - startAt: Offset (default: 0)
+ */
+export async function searchIssuesJQL(req, res) {
+    try {
+        const { jql, fields, maxResults = 50, startAt = 0 } = req.query;
+
+        if (!jql) {
+            return res.status(400).json({
+                message: 'jql es requerido',
+                error: 'VALIDATION_ERROR'
+            });
+        }
+
+        // Convertir fields de string a array
+        const fieldsArray = fields ? fields.split(',').filter(f => f) : [];
+
+        const result = await jiraService.searchIssues(
+            jql,
+            fieldsArray,
+            parseInt(maxResults),
+            parseInt(startAt),
+            req.jiraClient
+        );
+
+        res.json(result);
+    } catch (error) {
+        console.error('Error searching with JQL:', error);
+        res.status(500).json({
+            message: 'Error al buscar con JQL',
+            error: error.message
+        });
+    }
+}
+
+/**
  * GET /api/jira/issues/:key
  * Obtiene un issue específico
  */
@@ -175,7 +216,8 @@ export async function getIssue(req, res) {
  *   description: "Descripción",
  *   issueType: "Task|Bug|Story",
  *   priority: "High|Medium|Low" (opcional),
- *   assignee: "accountId" (opcional)
+ *   assignee: "accountId" (opcional),
+ *   labels: ["label1", "label2"] (opcional)
  * }
  */
 export async function createIssue(req, res) {
@@ -410,41 +452,126 @@ export async function getAssignableUsers(req, res) {
 }
 
 /**
- * GET /api/jira/search
- * Busca issues usando JQL directo
- * Query params:
- * - jql: Query JQL (requerido)
- * - fields: Campos a retornar (opcional, separados por coma)
- * - maxResults: Límite (default: 50)
- * - startAt: Offset (default: 0)
+ * GET /api/jira/issues/:key/transitions
+ * Obtiene las transiciones disponibles para un issue específico
+ * Las transiciones dependen del workflow y estado actual del issue
  */
-export async function searchIssuesJQL(req, res) {
+export async function getIssueTransitions(req, res) {
     try {
-        const { jql, fields, maxResults = 50, startAt = 0 } = req.query;
+        const { key } = req.params;
 
-        if (!jql) {
+        console.log(`[getIssueTransitions] Obteniendo transiciones para issue: ${key}`);
+
+        // Llamar a Jira API para obtener transiciones disponibles
+        const response = await req.jiraClient.get(`/issue/${key}/transitions`);
+
+        // Formatear respuesta
+        const transitions = response.data.transitions.map(transition => ({
+            id: transition.id,
+            name: transition.name,
+            to: {
+                id: transition.to.id,
+                name: transition.to.name,
+                statusCategory: transition.to.statusCategory.key,
+                iconUrl: transition.to.iconUrl
+            },
+            hasScreen: transition.hasScreen || false
+        }));
+
+        console.log(`[getIssueTransitions] ${transitions.length} transiciones disponibles para ${key}`);
+
+        res.json({
+            issueKey: key,
+            transitions,
+            totalTransitions: transitions.length
+        });
+    } catch (error) {
+        console.error(`[getIssueTransitions] Error obteniendo transiciones para ${req.params.key}:`, error.message);
+
+        const status = error.response?.status === 404 ? 404 : 500;
+        res.status(status).json({
+            message: error.response?.status === 404
+                ? `Issue ${req.params.key} no encontrado`
+                : 'Error al obtener transiciones',
+            error: error.message
+        });
+    }
+}
+
+/**
+ * POST /api/jira/issues/:key/transition
+ * Ejecuta una transición de workflow en un issue
+ * Body esperado: { transitionId: "21" }
+ */
+export async function transitionIssue(req, res) {
+    try {
+        const { key } = req.params;
+        const { transitionId } = req.body;
+
+        // Validaciones
+        if (!transitionId) {
             return res.status(400).json({
-                message: 'jql es requerido',
+                message: 'transitionId es requerido',
                 error: 'VALIDATION_ERROR'
             });
         }
 
-        // Convertir fields de string a array
-        const fieldsArray = fields ? fields.split(',').filter(f => f) : [];
+        console.log(`[transitionIssue] Ejecutando transición ${transitionId} en issue ${key}`);
 
-        const result = await jiraService.searchIssues(
-            jql,
-            fieldsArray,
-            parseInt(maxResults),
-            parseInt(startAt),
-            req.jiraClient
-        );
+        // Ejecutar transición en Jira
+        await req.jiraClient.post(`/issue/${key}/transitions`, {
+            transition: {
+                id: transitionId
+            }
+        });
 
-        res.json(result);
+        // Obtener el issue actualizado para devolver el nuevo estado
+        const updatedIssue = await req.jiraClient.get(`/issue/${key}`, {
+            params: {
+                fields: 'status,summary'
+            }
+        });
+
+        const newStatus = {
+            id: updatedIssue.data.fields.status.id,
+            name: updatedIssue.data.fields.status.name,
+            statusCategory: updatedIssue.data.fields.status.statusCategory.key,
+            iconUrl: updatedIssue.data.fields.status.iconUrl
+        };
+
+        console.log(`[transitionIssue] ✅ Issue ${key} transicionado a: ${newStatus.name}`);
+
+        res.json({
+            success: true,
+            message: `Issue ${key} actualizado exitosamente`,
+            issue: {
+                key: updatedIssue.data.key,
+                summary: updatedIssue.data.fields.summary,
+                status: newStatus
+            }
+        });
     } catch (error) {
-        console.error('Error searching with JQL:', error);
+        console.error(`[transitionIssue] Error al transicionar issue ${req.params.key}:`, error.message);
+
+        // Manejar errores específicos de Jira
+        if (error.response?.status === 400) {
+            const errorMessages = error.response.data.errorMessages || [];
+            return res.status(400).json({
+                message: 'Transición inválida',
+                error: errorMessages.join(', ') || 'La transición no es válida para el estado actual del issue',
+                details: error.response.data
+            });
+        }
+
+        if (error.response?.status === 404) {
+            return res.status(404).json({
+                message: `Issue ${req.params.key} no encontrado`,
+                error: 'NOT_FOUND'
+            });
+        }
+
         res.status(500).json({
-            message: 'Error al buscar con JQL',
+            message: 'Error al ejecutar transición',
             error: error.message
         });
     }

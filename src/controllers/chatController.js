@@ -1,5 +1,6 @@
-import { Conversation, Message } from '../models/index.js';
+import { Conversation, Message, IntegrationConfig } from '../models/index.js';
 import axios from 'axios';
+import * as jiraOAuthService from '../services/jiraOAuthService.js';
 
 /**
  * Crea una nueva conversación o retorna una existente
@@ -183,7 +184,38 @@ export async function sendMessage(req, res) {
       created_at: new Date(),
     });
 
-    // 4. Conectar al servicio MCP
+    // 4. Obtener credenciales de Jira si el usuario las tiene conectadas
+    const headers = { 'Content-Type': 'application/json' };
+
+    try {
+      const jiraIntegration = await IntegrationConfig.findOne({
+        where: {
+          user_id: userId,
+          integration_type: 'jira',
+          status: 'active'
+        },
+        order: [
+          ['is_default', 'DESC'],
+          ['created_at', 'DESC']
+        ]
+      });
+
+      if (jiraIntegration) {
+        const accessToken = await jiraOAuthService.getValidAccessToken(jiraIntegration);
+
+        headers['X-Jira-Access-Token'] = accessToken;
+        headers['X-Jira-Cloud-Id'] = jiraIntegration.config.site_id;
+
+        console.log(`[MCP] Jira conectado para usuario ${userId}: ${jiraIntegration.config.site_name}`);
+      } else {
+        console.log(`[MCP] Usuario ${userId} sin Jira - tools de Jira no disponibles`);
+      }
+    } catch (jiraError) {
+      console.warn('[MCP] Error obteniendo credenciales de Jira:', jiraError.message);
+      // Continuar sin Jira (el MCP usará solo otros tools)
+    }
+
+    // 5. Conectar al servicio MCP
     const mcpUrl = process.env.MCP_URL || 'http://localhost:8000/sse';
 
     const response = await axios({
@@ -193,6 +225,7 @@ export async function sendMessage(req, res) {
         prompt: message,
         history: history
       },
+      headers: headers,
       responseType: 'stream',
       timeout: 120000 // 2 minutos timeout
     });
