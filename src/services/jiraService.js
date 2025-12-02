@@ -27,7 +27,7 @@ const jiraClient = axios.create({
 /**
  * Test de conexión con Jira
  */
-async function testConnection(client = jiraClient) {
+export async function testConnection(client = jiraClient) {
     try {
         const response = await client.get('/myself');
         return {
@@ -47,7 +47,7 @@ async function testConnection(client = jiraClient) {
 /**
  * Lista todos los proyectos disponibles
  */
-async function listProjects(client = jiraClient) {
+export async function listProjects(client = jiraClient) {
     try {
         const response = await client.get('/project', {
             params: {
@@ -75,7 +75,7 @@ async function listProjects(client = jiraClient) {
 /**
  * Obtiene información de un proyecto específico
  */
-async function getProject(projectKey, client = jiraClient) {
+export async function getProject(projectKey, client = jiraClient) {
     try {
         const response = await client.get(`/project/${projectKey}`, {
             params: {
@@ -116,7 +116,7 @@ async function getProject(projectKey, client = jiraClient) {
  * @param {number} startAt - Paginación offset
  * @param {object} client - Cliente de Jira
  */
-async function searchIssues(jql, fields = [], maxResults = 50, startAt = 0, client = jiraClient) {
+export async function searchIssues(jql, fields = [], maxResults = 50, startAt = 0, client = jiraClient) {
     try {
         // Si no hay JQL, buscar todos ordenados por creación
         const finalJql = jql || 'order by created DESC';
@@ -133,8 +133,7 @@ async function searchIssues(jql, fields = [], maxResults = 50, startAt = 0, clie
             'created',
             'updated',
             'issuetype',
-            'description',
-            'labels'
+            'description'
         ];
 
         const params = {
@@ -144,8 +143,7 @@ async function searchIssues(jql, fields = [], maxResults = 50, startAt = 0, clie
             fields: fields.length > 0 ? fields.join(',') : defaultFields.join(',')
         };
 
-        // CORREGIDO: El endpoint correcto es /search, no /search/jql
-        const response = await client.get('/search', { params });
+        const response = await client.get('/search/jql', { params });
 
         return {
             total: response.data.total,
@@ -228,7 +226,7 @@ export async function searchIssuesWithChangelog(projectKey, options = {}, client
 /**
  * Obtiene un issue específico por su key
  */
-async function getIssue(issueKey, client = jiraClient) {
+export async function getIssue(issueKey, client = jiraClient) {
     try {
         const response = await client.get(`/issue/${issueKey}`);
 
@@ -251,7 +249,7 @@ async function getIssue(issueKey, client = jiraClient) {
  * Crea un nuevo issue en Jira
  * @param {object} issueData - Datos del issue según formato Jira
  */
-async function createIssue(issueData, client = jiraClient) {
+export async function createIssue(issueData, client = jiraClient) {
     try {
         const response = await client.post('/issue', issueData);
 
@@ -274,7 +272,7 @@ async function createIssue(issueData, client = jiraClient) {
  * @param {string} issueKey - Key del issue (ej: PROJ-123)
  * @param {object} updateData - Datos a actualizar en formato Jira
  */
-async function updateIssue(issueKey, updateData, client = jiraClient) {
+export async function updateIssue(issueKey, updateData, client = jiraClient) {
     try {
         await client.put(`/issue/${issueKey}`, updateData);
         return { success: true, key: issueKey };
@@ -290,7 +288,7 @@ async function updateIssue(issueKey, updateData, client = jiraClient) {
 /**
  * Agrega un comentario a un issue
  */
-async function addComment(issueKey, comment, client = jiraClient) {
+export async function addComment(issueKey, comment, client = jiraClient) {
     try {
         // Jira Cloud API requiere formato ADF (Atlassian Document Format)
         const adfComment = {
@@ -327,7 +325,7 @@ async function addComment(issueKey, comment, client = jiraClient) {
 /**
  * Obtiene tipos de issue disponibles para un proyecto
  */
-async function getIssueTypes(projectKey, client = jiraClient) {
+export async function getIssueTypes(projectKey, client = jiraClient) {
     try {
         const project = await getProject(projectKey, client);
         return project.issueTypes;
@@ -339,7 +337,7 @@ async function getIssueTypes(projectKey, client = jiraClient) {
 /**
  * Obtiene todos los statuses disponibles
  */
-async function getStatuses(client = jiraClient) {
+export async function getStatuses(client = jiraClient) {
     try {
         const response = await client.get('/status');
         return response.data.map(status => ({
@@ -357,7 +355,7 @@ async function getStatuses(client = jiraClient) {
 /**
  * Obtiene todas las prioridades disponibles
  */
-async function getPriorities(client = jiraClient) {
+export async function getPriorities(client = jiraClient) {
     try {
         const response = await client.get('/priority');
         return response.data.map(priority => ({
@@ -374,7 +372,7 @@ async function getPriorities(client = jiraClient) {
 /**
  * Obtiene usuarios que pueden ser asignados a un proyecto
  */
-async function getAssignableUsers(projectKey, query = '', client = jiraClient) {
+export async function getAssignableUsers(projectKey, query = '', client = jiraClient) {
     try {
         const response = await client.get('/user/assignable/search', {
             params: {
@@ -395,35 +393,3 @@ async function getAssignableUsers(projectKey, query = '', client = jiraClient) {
         throw new Error(`Error al obtener usuarios: ${error.message}`);
     }
 }
-
-// ⭐ EXPORTAR COMO DEFAULT
-export default {
-    testConnection,
-    listProjects,
-    getProject,
-    searchIssues,
-    getIssue,
-    createIssue,
-    updateIssue,
-    addComment,
-    getIssueTypes,
-    getStatuses,
-    getPriorities,
-    getAssignableUsers
-};
-
-// También exportar individualmente para compatibilidad
-export {
-    testConnection,
-    listProjects,
-    getProject,
-    searchIssues,
-    getIssue,
-    createIssue,
-    updateIssue,
-    addComment,
-    getIssueTypes,
-    getStatuses,
-    getPriorities,
-    getAssignableUsers
-};
