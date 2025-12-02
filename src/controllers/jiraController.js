@@ -1,17 +1,13 @@
 import * as jiraService from '../services/jiraService.js';
 
-/**
- * GET /api/jira/test
- * Test de conexión con Jira
- */
 export async function testConnection(req, res) {
     try {
         const response = await req.jiraClient.get('/myself');
 
         res.json({
-            message: '✅ Conexión exitosa con Jira',
+            message: 'Conexión exitosa con Jira',
             success: true,
-            source: req.jiraSource, // 'user' o 'global'
+            source: req.jiraSource,
             user: {
                 accountId: response.data.accountId,
                 email: response.data.emailAddress,
@@ -19,7 +15,6 @@ export async function testConnection(req, res) {
             }
         });
     } catch (error) {
-        console.error('Error testing Jira connection:', error);
         res.status(500).json({
             message: 'Error al conectar con Jira',
             error: error.message
@@ -27,31 +22,26 @@ export async function testConnection(req, res) {
     }
 }
 
-/**
- * GET /api/jira/projects
- * Lista todos los proyectos
- */
 export async function listProjects(req, res) {
     try {
         const response = await req.jiraClient.get('/project', {
             params: { expand: 'description,lead' }
         });
 
-        const projects = response.data.map(project => ({
-            id: project.id,
-            key: project.key,
-            name: project.name,
-            description: project.description || null,
-            projectTypeKey: project.projectTypeKey,
-            lead: {
-                accountId: project.lead.accountId,
-                displayName: project.lead.displayName
-            }
+        const projects = response.data.map(p => ({
+            id: p.id,
+            key: p.key,
+            name: p.name,
+            description: p.description || null,
+            projectTypeKey: p.projectTypeKey,
+            lead: p.lead ? {
+                accountId: p.lead.accountId,
+                displayName: p.lead.displayName
+            } : null
         }));
 
         res.json({ projects, source: req.jiraSource });
     } catch (error) {
-        console.error('Error listing projects:', error);
         res.status(500).json({
             message: 'Error al listar proyectos',
             error: error.message
@@ -59,28 +49,18 @@ export async function listProjects(req, res) {
     }
 }
 
-/**
- * GET /api/jira/projects/:key
- */
 export async function getProject(req, res) {
     try {
-        const { key } = req.params;
-        const project = await jiraService.getProject(key, req.jiraClient);
+        const project = await jiraService.getProject(req.params.key, req.jiraClient);
         res.json({ project });
     } catch (error) {
-        console.error('Error getting project:', error);
-        const status = error.message.includes('no encontrado') ? 404 : 500;
-        res.status(status).json({
+        res.status(error.message.includes('no encontrado') ? 404 : 500).json({
             message: 'Error al obtener proyecto',
             error: error.message
         });
     }
 }
 
-/**
- * GET /api/jira/issues
- * Construye JQL correctamente y evita errores 500
- */
 export async function searchIssues(req, res) {
     try {
         const {
@@ -89,6 +69,7 @@ export async function searchIssues(req, res) {
             status,
             assignee,
             issueType,
+            priority,
             maxResults = 50,
             startAt = 0
         } = req.query;
@@ -116,13 +97,12 @@ export async function searchIssues(req, res) {
             }
 
             if (issueType) conditions.push(`type = "${issueType}"`);
+            if (priority) conditions.push(`priority = "${priority}"`);
 
             finalJql = conditions.length > 0
                 ? conditions.join(" AND ")
                 : "ORDER BY created DESC";
         }
-
-        console.log("🔍 JQL Final:", finalJql);
 
         const result = await jiraService.searchIssues(
             finalJql,
@@ -134,9 +114,6 @@ export async function searchIssues(req, res) {
 
         res.json(result);
     } catch (error) {
-        console.error("❌ Error searching issues:", error.message);
-        console.error("📥 Response:", error.response?.data);
-
         res.status(500).json({
             message: "Error al buscar issues",
             error: error.message,
@@ -145,10 +122,6 @@ export async function searchIssues(req, res) {
     }
 }
 
-/**
- * GET /api/jira/search
- * JQL directo
- */
 export async function searchIssuesJQL(req, res) {
     try {
         const { jql, fields, maxResults = 50, startAt = 0 } = req.query;
@@ -172,35 +145,25 @@ export async function searchIssuesJQL(req, res) {
 
         res.json(result);
     } catch (error) {
-        console.error('Error searching with JQL:', error);
         res.status(500).json({
-            message: 'Error al buscar con JQL',
+            message: 'Error al ejecutar JQL',
             error: error.message
         });
     }
 }
 
-/**
- * GET /api/jira/issues/:key
- */
 export async function getIssue(req, res) {
     try {
-        const { key } = req.params;
-        const issue = await jiraService.getIssue(key, req.jiraClient);
+        const issue = await jiraService.getIssue(req.params.key, req.jiraClient);
         res.json({ issue });
     } catch (error) {
-        console.error('Error getting issue:', error);
-        const status = error.message.includes('no encontrado') ? 404 : 500;
-        res.status(status).json({
+        res.status(error.message.includes('no encontrado') ? 404 : 500).json({
             message: 'Error al obtener issue',
             error: error.message
         });
     }
 }
 
-/**
- * POST /api/jira/issues
- */
 export async function createIssue(req, res) {
     try {
         const {
@@ -246,11 +209,10 @@ export async function createIssue(req, res) {
         const result = await jiraService.createIssue(issueData, req.jiraClient);
 
         res.status(201).json({
-            message: `✅ Issue ${result.key} creado exitosamente`,
+            message: `Issue ${result.key} creado`,
             issue: result
         });
     } catch (error) {
-        console.error('Error creating issue:', error);
         res.status(500).json({
             message: 'Error al crear issue',
             error: error.message
@@ -258,14 +220,9 @@ export async function createIssue(req, res) {
     }
 }
 
-/**
- * PUT /api/jira/issues/:key
- */
 export async function updateIssue(req, res) {
     try {
-        const { key } = req.params;
         const { summary, description, priority, assignee } = req.body;
-
         const updateData = { fields: {} };
 
         if (summary) updateData.fields.summary = summary;
@@ -285,14 +242,13 @@ export async function updateIssue(req, res) {
         if (assignee !== undefined)
             updateData.fields.assignee = assignee ? { accountId: assignee } : null;
 
-        const result = await jiraService.updateIssue(key, updateData, req.jiraClient);
+        const result = await jiraService.updateIssue(req.params.key, updateData, req.jiraClient);
 
         res.json({
-            message: `✅ Issue ${key} actualizado exitosamente`,
+            message: `Issue ${req.params.key} actualizado`,
             ...result
         });
     } catch (error) {
-        console.error('Error updating issue:', error);
         res.status(500).json({
             message: 'Error al actualizar issue',
             error: error.message
@@ -300,29 +256,19 @@ export async function updateIssue(req, res) {
     }
 }
 
-/**
- * POST /api/jira/issues/:key/comment
- */
 export async function addComment(req, res) {
     try {
-        const { key } = req.params;
-        const { comment } = req.body;
-
-        if (!comment) {
-            return res.status(400).json({
-                message: 'comment es requerido',
-                error: 'VALIDATION_ERROR'
-            });
-        }
-
-        const result = await jiraService.addComment(key, comment, req.jiraClient);
+        const result = await jiraService.addComment(
+            req.params.key,
+            req.body.comment,
+            req.jiraClient
+        );
 
         res.status(201).json({
-            message: '✅ Comentario agregado exitosamente',
+            message: 'Comentario agregado',
             comment: result
         });
     } catch (error) {
-        console.error('Error adding comment:', error);
         res.status(500).json({
             message: 'Error al agregar comentario',
             error: error.message
@@ -330,9 +276,6 @@ export async function addComment(req, res) {
     }
 }
 
-/**
- * GET /api/jira/metadata
- */
 export async function getMetadata(req, res) {
     try {
         const { projectKey } = req.query;
@@ -349,7 +292,6 @@ export async function getMetadata(req, res) {
 
         res.json(metadata);
     } catch (error) {
-        console.error('Error getting metadata:', error);
         res.status(500).json({
             message: 'Error al obtener metadata',
             error: error.message
@@ -357,9 +299,6 @@ export async function getMetadata(req, res) {
     }
 }
 
-/**
- * GET /api/jira/users/assignable
- */
 export async function getAssignableUsers(req, res) {
     try {
         const { projectKey, query = '' } = req.query;
@@ -374,7 +313,6 @@ export async function getAssignableUsers(req, res) {
         const users = await jiraService.getAssignableUsers(projectKey, query, req.jiraClient);
         res.json({ users });
     } catch (error) {
-        console.error('Error getting assignable users:', error);
         res.status(500).json({
             message: 'Error al obtener usuarios',
             error: error.message
@@ -382,16 +320,9 @@ export async function getAssignableUsers(req, res) {
     }
 }
 
-/**
- * GET /api/jira/issues/:key/transitions
- */
 export async function getIssueTransitions(req, res) {
     try {
-        const { key } = req.params;
-
-        console.log(`[getIssueTransitions] Obteniendo transiciones para issue: ${key}`);
-
-        const response = await req.jiraClient.get(`/issue/${key}/transitions`);
+        const response = await req.jiraClient.get(`/issue/${req.params.key}/transitions`);
 
         const transitions = response.data.transitions.map(t => ({
             id: t.id,
@@ -406,39 +337,25 @@ export async function getIssueTransitions(req, res) {
         }));
 
         res.json({
-            issueKey: key,
+            issueKey: req.params.key,
             transitions,
             totalTransitions: transitions.length
         });
     } catch (error) {
-        console.error(`[getIssueTransitions] Error:`, error.message);
-
-        const status = error.response?.status === 404 ? 404 : 500;
-        res.status(status).json({
-            message: status === 404
-                ? `Issue ${req.params.key} no encontrado`
-                : 'Error al obtener transiciones',
+        res.status(error.response?.status === 404 ? 404 : 500).json({
+            message:
+                error.response?.status === 404
+                    ? `Issue ${req.params.key} no encontrado`
+                    : 'Error al obtener transiciones',
             error: error.message
         });
     }
 }
 
-/**
- * POST /api/jira/issues/:key/transition
- */
 export async function transitionIssue(req, res) {
     try {
         const { key } = req.params;
         const { transitionId } = req.body;
-
-        if (!transitionId) {
-            return res.status(400).json({
-                message: 'transitionId es requerido',
-                error: 'VALIDATION_ERROR'
-            });
-        }
-
-        console.log(`[transitionIssue] Ejecutando transición ${transitionId} en issue ${key}`);
 
         await req.jiraClient.post(`/issue/${key}/transitions`, {
             transition: { id: transitionId }
@@ -448,40 +365,16 @@ export async function transitionIssue(req, res) {
             params: { fields: 'status,summary' }
         });
 
-        const newStatus = {
-            id: updated.data.fields.status.id,
-            name: updated.data.fields.status.name,
-            statusCategory: updated.data.fields.status.statusCategory.key,
-            iconUrl: updated.data.fields.status.iconUrl
-        };
-
         res.json({
             success: true,
-            message: `Issue ${key} actualizado exitosamente`,
+            message: `Issue ${key} transicionado`,
             issue: {
                 key: updated.data.key,
                 summary: updated.data.fields.summary,
-                status: newStatus
+                status: updated.data.fields.status
             }
         });
     } catch (error) {
-        console.error(`[transitionIssue] Error:`, error.message);
-
-        if (error.response?.status === 400) {
-            return res.status(400).json({
-                message: 'Transición inválida',
-                error: error.response.data.errorMessages?.join(', ') || 'Transición no válida',
-                details: error.response.data
-            });
-        }
-
-        if (error.response?.status === 404) {
-            return res.status(404).json({
-                message: `Issue ${req.params.key} no encontrado`,
-                error: 'NOT_FOUND'
-            });
-        }
-
         res.status(500).json({
             message: 'Error al ejecutar transición',
             error: error.message
