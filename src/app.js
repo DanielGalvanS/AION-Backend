@@ -16,6 +16,7 @@ app.use(express.json());
 import healthRoutes from './routes/health.js';
 import logsRoutes from './routes/logs.js';
 import logsmetricsRoutes from './routes/logs-metrics.js';
+import anomalystats from './routes/anomalystats.js';
 import dashboardRoutes from './routes/dashboard.js';
 import meRoutes from './routes/me.js';
 import adminRoutes from './routes/admin.js';
@@ -45,6 +46,7 @@ app.use('/api/teams', teamsRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/logs', logsRoutes);
 app.use('/api/logsmetrics', logsmetricsRoutes)
+app.use('/api/anomalystats', anomalystats)
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/chat', chatRoutes);
