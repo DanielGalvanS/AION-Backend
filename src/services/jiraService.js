@@ -143,8 +143,7 @@ export async function searchIssues(jql, fields = [], maxResults = 50, startAt = 
             fields: fields.length > 0 ? fields.join(',') : defaultFields.join(',')
         };
 
-        // ⭐ CORRECCIÓN: Usar /search en lugar de /search/jql
-        const response = await client.get('/search', { params });
+        const response = await client.get('/search/jql', { params });
 
         return {
             total: response.data.total,
@@ -204,8 +203,7 @@ export async function searchIssuesWithChangelog(projectKey, options = {}, client
             ].join(',')
         };
 
-        // ⭐ CORRECCIÓN: Usar /search en lugar de /search/jql
-        const response = await client.get('/search', { params });
+        const response = await client.get('/search/jql', { params });
 
         return {
             total: response.data.total,
@@ -251,7 +249,6 @@ export async function getIssue(issueKey, client = jiraClient) {
  * Crea un nuevo issue en Jira
  * @param {object} issueData - Datos del issue según formato Jira
  * 
- * ⭐ NOTA IMPORTANTE: Esta función ahora soporta el campo 'labels'
  * 
  * Ejemplo de issueData:
  * {
@@ -262,7 +259,7 @@ export async function getIssue(issueKey, client = jiraClient) {
  *     issuetype: { name: "Task" },
  *     priority: { name: "High" },
  *     assignee: { accountId: "..." },
- *     labels: ["auto-generated", "critical-log", "log-35053"]  // ⭐ SOPORTADO
+ *     labels: ["auto-generated", "critical-log", "log-35053"]
  *   }
  * }
  */
