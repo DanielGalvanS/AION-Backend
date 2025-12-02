@@ -300,6 +300,25 @@ export const AnalysisHistory = sequelize.define('analysis_history', {
 User.hasMany(AnalysisHistory, { foreignKey: 'user_id', as: 'analysisHistory' });
 AnalysisHistory.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 
+// Modelo de Flujo Óptimo de Workflow
+export const OptimalFlow = sequelize.define('optimal_flows', {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    project_key: { type: DataTypes.STRING(50), allowNull: false, unique: true },
+    name: { type: DataTypes.STRING(200) },
+    states: { type: DataTypes.JSONB, allowNull: false },  // Array de estados con targetTimeHours, wipLimit
+    target_metrics: { type: DataTypes.JSONB },  // avgCycleTime, throughput, flowEfficiency
+    created_by: { type: DataTypes.UUID },
+    created_at: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+}, {
+    tableName: 'optimal_flows',
+    timestamps: false,
+});
+
+// Asociaciones de OptimalFlow
+User.hasMany(OptimalFlow, { foreignKey: 'created_by', as: 'optimalFlows' });
+OptimalFlow.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
+
 export async function testConnection() {
     await sequelize.authenticate();
 }

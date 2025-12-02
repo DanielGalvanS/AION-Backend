@@ -136,14 +136,16 @@ export async function searchIssues(jql, fields = [], maxResults = 50, startAt = 
             'description'
         ];
 
-        const params = {
+        // Endpoint /search/jql (nuevo) - NO soporta startAt
+        const body = {
             jql: finalJql,
-            maxResults,
-            startAt,
-            fields: fields.length > 0 ? fields.join(',') : defaultFields.join(',')
+            maxResults: Math.min(maxResults, 100),
+            fields: fields.length > 0 ? fields : defaultFields
         };
 
-        const response = await client.get('/search/jql', { params });
+        console.log('Search request body:', JSON.stringify(body, null, 2));
+
+        const response = await client.post('/search/jql', body);
 
         return {
             total: response.data.total,
@@ -159,7 +161,9 @@ export async function searchIssues(jql, fields = [], maxResults = 50, startAt = 
     } catch (error) {
         console.error('Error searching issues:', error.message);
         console.error('Status code:', error.response?.status);
-        console.error('Response data:', error.response?.data);
+        console.error('Response data:', JSON.stringify(error.response?.data, null, 2));
+        console.error('Request URL:', error.config?.url);
+        console.error('Request body:', error.config?.data);
         throw new Error(`Error al buscar issues: ${error.message}`);
     }
 }
@@ -186,11 +190,11 @@ export async function searchIssuesWithChangelog(projectKey, options = {}, client
 
         console.log('Searching issues with changelog:', jql);
 
-        const params = {
+        // Endpoint /search/jql (nuevo) - NO soporta startAt
+        const body = {
             jql,
-            maxResults,
-            startAt,
-            expand: 'changelog',  // 🔑 KEY: Incluir changelog completo
+            maxResults: Math.min(maxResults, 100),
+            expand: 'changelog',  // String, no array
             fields: [
                 'summary',
                 'status',
@@ -200,10 +204,10 @@ export async function searchIssuesWithChangelog(projectKey, options = {}, client
                 'updated',
                 'issuetype',
                 'resolutiondate'
-            ].join(',')
+            ]
         };
 
-        const response = await client.get('/search/jql', { params });
+        const response = await client.post('/search/jql', body);
 
         return {
             total: response.data.total,
