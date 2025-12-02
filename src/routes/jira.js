@@ -14,7 +14,6 @@ import {
     getMetadata,
     getAssignableUsers,
     getIssueTransitions,
-    searchIssuesJQL, 
     transitionIssue
 } from '../controllers/jiraController.js';
 import { getWorkflowAnalysis } from '../controllers/workflowController.js';
@@ -42,7 +41,6 @@ router.get('/projects/:key', getProject);
 
 // Issues
 router.get('/issues', searchIssues);
-router.get('/search', searchIssuesJQL); 
 router.get('/issues/:key', getIssue);
 router.post('/issues', createIssue);
 router.put('/issues/:key', updateIssue);
