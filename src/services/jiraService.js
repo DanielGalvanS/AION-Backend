@@ -143,7 +143,8 @@ export async function searchIssues(jql, fields = [], maxResults = 50, startAt = 
             fields: fields.length > 0 ? fields.join(',') : defaultFields.join(',')
         };
 
-        const response = await client.get('/search/jql', { params });
+        // ⭐ CORRECCIÓN: Usar /search en lugar de /search/jql
+        const response = await client.get('/search', { params });
 
         return {
             total: response.data.total,
@@ -203,7 +204,8 @@ export async function searchIssuesWithChangelog(projectKey, options = {}, client
             ].join(',')
         };
 
-        const response = await client.get('/search/jql', { params });
+        // ⭐ CORRECCIÓN: Usar /search en lugar de /search/jql
+        const response = await client.get('/search', { params });
 
         return {
             total: response.data.total,
@@ -248,10 +250,29 @@ export async function getIssue(issueKey, client = jiraClient) {
 /**
  * Crea un nuevo issue en Jira
  * @param {object} issueData - Datos del issue según formato Jira
+ * 
+ * ⭐ NOTA IMPORTANTE: Esta función ahora soporta el campo 'labels'
+ * 
+ * Ejemplo de issueData:
+ * {
+ *   fields: {
+ *     project: { key: "OPS" },
+ *     summary: "Título del issue",
+ *     description: { ... formato ADF ... },
+ *     issuetype: { name: "Task" },
+ *     priority: { name: "High" },
+ *     assignee: { accountId: "..." },
+ *     labels: ["auto-generated", "critical-log", "log-35053"]  // ⭐ SOPORTADO
+ *   }
+ * }
  */
 export async function createIssue(issueData, client = jiraClient) {
     try {
+        console.log('📤 Creating issue with data:', JSON.stringify(issueData, null, 2));
+        
         const response = await client.post('/issue', issueData);
+
+        console.log('✅ Issue created successfully:', response.data.key);
 
         return {
             id: response.data.id,
@@ -259,7 +280,7 @@ export async function createIssue(issueData, client = jiraClient) {
             self: response.data.self
         };
     } catch (error) {
-        console.error('Error creating issue:', error.response?.data || error.message);
+        console.error('❌ Error creating issue:', error.response?.data || error.message);
         const errorMessage = error.response?.data?.errors
             ? JSON.stringify(error.response.data.errors)
             : error.message;

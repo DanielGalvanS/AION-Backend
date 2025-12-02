@@ -529,3 +529,23 @@ export async function transitionIssue(req, res) {
         });
     }
 }
+
+// Agregar esta función:
+export const searchIssuesJQL = async (req, res) => {
+    const { jql, fields, maxResults = 50, startAt = 0 } = req.query;
+    
+    if (!jql) {
+      return res.status(400).json({ error: 'JQL query is required' });
+    }
+  
+    try {
+      const issues = await jiraService.searchIssues(jql, fields, maxResults, startAt);
+      return res.status(200).json(issues);
+    } catch (err) {
+      console.error('Error searching Jira issues with JQL:', err);
+      return res.status(500).json({ 
+        error: 'Failed to search Jira issues', 
+        details: err.message 
+      });
+    }
+  };
