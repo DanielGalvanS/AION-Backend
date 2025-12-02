@@ -186,7 +186,8 @@ export async function createIssue(req, res) {
             description,
             issueType = 'Task',
             priority,
-            assignee
+            assignee,
+            labels = []
         } = req.body;
 
         // Validaciones
@@ -230,6 +231,10 @@ export async function createIssue(req, res) {
 
         if (assignee) {
             issueData.fields.assignee = { accountId: assignee };
+        }
+
+        if (labels && labels.length > 0) {
+            issueData.fields.labels = labels;
         }
 
         const result = await jiraService.createIssue(issueData, req.jiraClient);
@@ -399,6 +404,47 @@ export async function getAssignableUsers(req, res) {
         console.error('Error getting assignable users:', error);
         res.status(500).json({
             message: 'Error al obtener usuarios',
+            error: error.message
+        });
+    }
+}
+
+/**
+ * GET /api/jira/search
+ * Busca issues usando JQL directo
+ * Query params:
+ * - jql: Query JQL (requerido)
+ * - fields: Campos a retornar (opcional, separados por coma)
+ * - maxResults: Límite (default: 50)
+ * - startAt: Offset (default: 0)
+ */
+export async function searchIssuesJQL(req, res) {
+    try {
+        const { jql, fields, maxResults = 50, startAt = 0 } = req.query;
+
+        if (!jql) {
+            return res.status(400).json({
+                message: 'jql es requerido',
+                error: 'VALIDATION_ERROR'
+            });
+        }
+
+        // Convertir fields de string a array
+        const fieldsArray = fields ? fields.split(',').filter(f => f) : [];
+
+        const result = await jiraService.searchIssues(
+            jql,
+            fieldsArray,
+            parseInt(maxResults),
+            parseInt(startAt),
+            req.jiraClient
+        );
+
+        res.json(result);
+    } catch (error) {
+        console.error('Error searching with JQL:', error);
+        res.status(500).json({
+            message: 'Error al buscar con JQL',
             error: error.message
         });
     }
