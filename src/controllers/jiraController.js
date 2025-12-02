@@ -84,10 +84,14 @@ export async function getProject(req, res) {
 
 /**
  * GET /api/jira/issues
- * Busca issues usando JQL
+ * Busca issues usando JQL - Replica exactamente la vista de Jira
  * Query params:
  * - jql: Query en formato JQL (opcional)
  * - projectKey: Filtrar por proyecto (opcional)
+ * - sprintId: ID del sprint o "backlog" para issues sin sprint (opcional)
+ *   - "backlog" o vacío: sprint is EMPTY (réplica del backlog de Jira)
+ *   - número: sprint = {sprintId} (réplica del sprint de Jira)
+ *   - "all": sin filtro de sprint (todos los issues)
  * - status: Filtrar por estado (opcional)
  * - assignee: Filtrar por asignado (opcional)
  * - issueType: Filtrar por tipo (opcional)
@@ -99,6 +103,7 @@ export async function searchIssues(req, res) {
         const {
             jql,
             projectKey,
+            sprintId,
             status,
             assignee,
             issueType,
@@ -111,6 +116,17 @@ export async function searchIssues(req, res) {
         if (!finalJql) {
             const conditions = [];
             if (projectKey) conditions.push(`project = ${projectKey}`);
+
+            // Filtro de sprint para replicar Jira
+            if (sprintId === 'backlog') {
+                // Solo backlog: issues sin sprint
+                conditions.push('sprint is EMPTY');
+            } else if (sprintId && sprintId !== 'all') {
+                // Sprint específico
+                conditions.push(`sprint = ${sprintId}`);
+            }
+            // Si sprintId es 'all' o no se especifica, no agregar filtro (mostrar todos)
+
             if (status) conditions.push(`status = "${status}"`);
             if (assignee) {
                 if (assignee === 'currentUser()') {
@@ -124,9 +140,11 @@ export async function searchIssues(req, res) {
             if (issueType) conditions.push(`type = "${issueType}"`);
 
             finalJql = conditions.length > 0
-                ? conditions.join(' AND ')
+                ? conditions.join(' AND ') + ' ORDER BY rank ASC'
                 : 'ORDER BY created DESC';
         }
+
+        console.log('[searchIssues] JQL:', finalJql);
 
         const result = await jiraService.searchIssues(
             finalJql,

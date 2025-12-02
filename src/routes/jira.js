@@ -17,7 +17,14 @@ import {
     searchIssuesJQL,
     transitionIssue
 } from '../controllers/jiraController.js';
-import { getWorkflowAnalysis } from '../controllers/workflowController.js';
+import {
+    getWorkflowAnalysis,
+    getOptimalFlow,
+    saveOptimalFlow,
+    suggestOptimalFlow,
+    compareOptimalFlow,
+    executeAction
+} from '../controllers/workflowController.js';
 
 const router = express.Router();
 
@@ -58,5 +65,14 @@ router.post('/issues/:key/transition', transitionIssue);
 
 // Análisis de workflow
 router.get('/workflow/analysis', getWorkflowAnalysis);
+
+// Flujo óptimo
+router.get('/workflow/optimal-flow', getOptimalFlow);
+router.post('/workflow/optimal-flow', saveOptimalFlow);
+router.post('/workflow/suggest-optimal', suggestOptimalFlow);
+router.get('/workflow/compare-optimal', compareOptimalFlow);
+
+// Ejecutar acciones de sugerencias
+router.post('/workflow/execute-action', executeAction);
 
 export default router;
