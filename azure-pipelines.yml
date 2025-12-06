@@ -6,97 +6,301 @@ trigger:
       - dev
 
 pool:
-  name: 'mycomputeragent'
+  vmImage: 'ubuntu-latest'
 
 variables:
-  NODE_VERSION: '20.x'
+  NODE_VERSION: "20.x"
 
 stages:
   - stage: BuildAndTest
-    displayName: 'Build and Test Backend'
+    displayName: "Build and Test Backend"
     jobs:
       - job: Build
         steps:
           - checkout: self
-          
+
           - task: NodeTool@0
             inputs:
-              versionSpec: '$(NODE_VERSION)'
-          
+              versionSpec: "$(NODE_VERSION)"
+
           - script: |
               npm install
-            displayName: 'Install Backend Dependencies'
+            displayName: "Install Backend Dependencies"
 
   - stage: DeployDevelopment
-    displayName: 'Deploy to Development'
+    displayName: "Deploy to Development"
     dependsOn: BuildAndTest
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/dev'))
     jobs:
       - job: Deploy
         steps:
           - checkout: self
-          
+
           - task: NodeTool@0
             inputs:
-              versionSpec: '$(NODE_VERSION)'
-          
+              versionSpec: "$(NODE_VERSION)"
+
+          # Instalar Supabase CLI descargando el binario directamente
+          - script: |
+              rm -rf supabase supabase.tar.gz
+              curl -Lo supabase.tar.gz https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.tar.gz
+              tar -xzf supabase.tar.gz
+              chmod +x supabase
+              sudo mv supabase /usr/local/bin/supabase
+              rm -f supabase.tar.gz
+              supabase --version
+            displayName: "Install Supabase CLI"
+
+          # Aplicar migraciones de Supabase
+          - script: |
+              export SUPABASE_ACCESS_TOKEN=$(SUPABASE_ACCESS_TOKEN_DEV)
+              supabase link --project-ref $(SUPABASE_DEV_REF) --password $(SUPABASE_DEV_PASSWORD)
+              supabase db push
+            displayName: "Apply Supabase Migrations"
+            workingDirectory: $(System.DefaultWorkingDirectory)
+
+          # Migraciones de Sequelize
+          - script: |
+              npm ci
+              npx sequelize db:migrate --config db/config.cjs --migrations-path db/migrations
+            displayName: "Run Sequelize Migrations (Dev)"
+            env:
+              NODE_ENV: development
+              SUPABASE_DB_URL: $(SUPABASE_DB_URL_DEV)
+              DB_POOL_ACQUIRE: 90000
+              DB_POOL_IDLE: 20000
+
+          # Instalar flyctl
           - script: |
               curl -L https://fly.io/install.sh | sh
               export FLYCTL_INSTALL="$HOME/.fly"
               export PATH="$FLYCTL_INSTALL/bin:$PATH"
+              echo "##vso[task.setvariable variable=PATH]$FLYCTL_INSTALL/bin:$PATH"
+            displayName: "Install Fly.io CLI"
+
+          # Configurar secrets en Fly.io
+          - script: |
+              export FLYCTL_INSTALL="$HOME/.fly"
+              export PATH="$FLYCTL_INSTALL/bin:$PATH"
+
+              flyctl secrets set \
+                SUPABASE_DB_URL="$(SUPABASE_DB_URL_DEV)" \
+                SUPABASE_URL="$(SUPABASE_DEV_URL)" \
+                SUPABASE_ANON_KEY="$(SUPABASE_DEV_ANON_KEY)" \
+                SUPABASE_SERVICE_ROLE_KEY="$(SUPABASE_DEV_SERVICE_ROLE_KEY)" \
+                OPENAI_API_KEY="$(OPENAI_API_KEY)" \
+                OPENAI_BASE_URL="$(OPENAI_BASE_URL)" \
+                OPENAI_MODEL="$(OPENAI_MODEL)" \
+                LOGGING_ENDPOINT="$(LOGGING_ENDPOINT)" \
+                LOGGING_APP_ID="$(LOGGING_APP_ID)" \
+                LOGGING_API_KEY="$(LOGGING_API_KEY)" \
+                JIRA_OAUTH_CLIENT_ID="$(JIRA_OAUTH_CLIENT_ID)" \
+                JIRA_OAUTH_CLIENT_SECRET="$(JIRA_OAUTH_CLIENT_SECRET)" \
+                JIRA_OAUTH_CALLBACK_URL="$(JIRA_OAUTH_CALLBACK_URL_DEV)" \
+                JIRA_ENCRYPTION_KEY="$(JIRA_ENCRYPTION_KEY)" \
+                MCP_URL="$(MCP_URL_DEV)" \
+                JIRA_MCP_URL="$(JIRA_MCP_URL_DEV)" \
+                FRONTEND_URL="$(FRONTEND_URL_DEV)" \
+                SLACK_BOT_TOKEN="$(SLACK_BOT_TOKEN)" \
+                SLACK_CHANNEL_ID="$(SLACK_CHANNEL_ID)" \
+                --app aion-dev-backend
+            displayName: "Configure Fly.io Secrets (Dev)"
+            env:
+              FLY_API_TOKEN: $(FLY_API_TOKEN)
+
+          # Deploy a Fly.io
+          - script: |
+              export FLYCTL_INSTALL="$HOME/.fly"
+              export PATH="$FLYCTL_INSTALL/bin:$PATH"
               flyctl deploy --config fly.dev.toml --remote-only
-            displayName: 'Deploy to Fly.io Dev'
+            displayName: "Deploy to Fly.io Dev"
             env:
               FLY_API_TOKEN: $(FLY_API_TOKEN)
 
   - stage: DeployTesting
-    displayName: 'Deploy to QA'
+    displayName: "Deploy to QA"
     dependsOn: BuildAndTest
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/QA'))
     jobs:
       - deployment: DeployQA
-        environment: 'Testing'
+        environment: "Testing"
         strategy:
           runOnce:
             deploy:
               steps:
                 - checkout: self
-                
+
                 - task: NodeTool@0
                   inputs:
-                    versionSpec: '$(NODE_VERSION)'
-                
+                    versionSpec: "$(NODE_VERSION)"
+
+                # Instalar Supabase CLI
+                - script: |
+                    rm -rf supabase supabase.tar.gz
+                    curl -Lo supabase.tar.gz https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.tar.gz
+                    tar -xzf supabase.tar.gz
+                    chmod +x supabase
+                    sudo mv supabase /usr/local/bin/supabase
+                    rm -f supabase.tar.gz
+                    supabase --version
+                  displayName: "Install Supabase CLI"
+
+                # Aplicar migraciones de Supabase
+                - script: |
+                    export SUPABASE_ACCESS_TOKEN=$(SUPABASE_ACCESS_TOKEN_QA)
+                    supabase link --project-ref $(SUPABASE_QA_REF) --password $(SUPABASE_QA_PASSWORD)
+                    supabase db push
+                  displayName: "Apply Supabase Migrations (QA)"
+                  workingDirectory: $(System.DefaultWorkingDirectory)
+
+                # Migraciones de Sequelize
+                - script: |
+                    npm ci
+                    npx sequelize db:migrate --config db/config.cjs --migrations-path db/migrations
+                  displayName: "Run Sequelize Migrations (QA)"
+                  env:
+                    NODE_ENV: test
+                    SUPABASE_DB_URL: $(SUPABASE_DB_URL_QA)
+                    DB_POOL_ACQUIRE: 90000
+                    DB_POOL_IDLE: 20000
+
+                # Instalar flyctl
                 - script: |
                     curl -L https://fly.io/install.sh | sh
                     export FLYCTL_INSTALL="$HOME/.fly"
                     export PATH="$FLYCTL_INSTALL/bin:$PATH"
+                    echo "##vso[task.setvariable variable=PATH]$FLYCTL_INSTALL/bin:$PATH"
+                  displayName: "Install Fly.io CLI"
+
+                # Configurar secrets en Fly.io
+                - script: |
+                    export FLYCTL_INSTALL="$HOME/.fly"
+                    export PATH="$FLYCTL_INSTALL/bin:$PATH"
+
+                    flyctl secrets set \
+                      SUPABASE_DB_URL="$(SUPABASE_DB_URL_QA)" \
+                      SUPABASE_URL="$(SUPABASE_QA_URL)" \
+                      SUPABASE_ANON_KEY="$(SUPABASE_QA_ANON_KEY)" \
+                      SUPABASE_SERVICE_ROLE_KEY="$(SUPABASE_QA_SERVICE_ROLE_KEY)" \
+                      OPENAI_API_KEY="$(OPENAI_API_KEY)" \
+                      OPENAI_BASE_URL="$(OPENAI_BASE_URL)" \
+                      OPENAI_MODEL="$(OPENAI_MODEL)" \
+                      LOGGING_ENDPOINT="$(LOGGING_ENDPOINT)" \
+                      LOGGING_APP_ID="$(LOGGING_APP_ID)" \
+                      LOGGING_API_KEY="$(LOGGING_API_KEY)" \
+                      JIRA_OAUTH_CLIENT_ID="$(JIRA_OAUTH_CLIENT_ID)" \
+                      JIRA_OAUTH_CLIENT_SECRET="$(JIRA_OAUTH_CLIENT_SECRET)" \
+                      JIRA_OAUTH_CALLBACK_URL="$(JIRA_OAUTH_CALLBACK_URL_QA)" \
+                      JIRA_ENCRYPTION_KEY="$(JIRA_ENCRYPTION_KEY)" \
+                      MCP_URL="$(MCP_URL_QA)" \
+                      JIRA_MCP_URL="$(JIRA_MCP_URL_QA)" \
+                      FRONTEND_URL="$(FRONTEND_URL_QA)" \
+                      SLACK_BOT_TOKEN="$(SLACK_BOT_TOKEN)" \
+                      SLACK_CHANNEL_ID="$(SLACK_CHANNEL_ID)" \
+                      --app aion-qa-backend
+                  displayName: "Configure Fly.io Secrets (QA)"
+                  env:
+                    FLY_API_TOKEN: $(FLY_API_TOKEN)
+
+                # Deploy a Fly.io
+                - script: |
+                    export FLYCTL_INSTALL="$HOME/.fly"
+                    export PATH="$FLYCTL_INSTALL/bin:$PATH"
                     flyctl deploy --config fly.qa.toml --remote-only
-                  displayName: 'Deploy to Fly.io Testing'
+                  displayName: "Deploy to Fly.io Testing"
                   env:
                     FLY_API_TOKEN: $(FLY_API_TOKEN)
 
   - stage: DeployProduction
-    displayName: 'Deploy to Production'
+    displayName: "Deploy to Production"
     dependsOn: BuildAndTest
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
       - deployment: DeployProd
-        environment: 'Production'
+        environment: "Production"
         strategy:
           runOnce:
             deploy:
               steps:
                 - checkout: self
-                
+
                 - task: NodeTool@0
                   inputs:
-                    versionSpec: '$(NODE_VERSION)'
-                
+                    versionSpec: "$(NODE_VERSION)"
+
+                # Instalar Supabase CLI
+                - script: |
+                    rm -rf supabase supabase.tar.gz
+                    curl -Lo supabase.tar.gz https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.tar.gz
+                    tar -xzf supabase.tar.gz
+                    chmod +x supabase
+                    sudo mv supabase /usr/local/bin/supabase
+                    rm -f supabase.tar.gz
+                    supabase --version
+                  displayName: "Install Supabase CLI"
+
+                # Aplicar migraciones de Supabase
+                - script: |
+                    export SUPABASE_ACCESS_TOKEN=$(SUPABASE_ACCESS_TOKEN_PROD)
+                    supabase link --project-ref $(SUPABASE_PROD_REF) --password $(SUPABASE_PROD_PASSWORD)
+                    supabase db push
+                  displayName: "Apply Supabase Migrations (Prod)"
+                  workingDirectory: $(System.DefaultWorkingDirectory)
+
+                # Migraciones de Sequelize
+                - script: |
+                    npm ci
+                    npx sequelize db:migrate --config db/config.cjs --migrations-path db/migrations
+                  displayName: "Run Sequelize Migrations (Prod)"
+                  env:
+                    NODE_ENV: production
+                    SUPABASE_DB_URL: $(SUPABASE_DB_URL_PROD)
+                    DB_POOL_ACQUIRE: 90000
+                    DB_POOL_IDLE: 20000
+
+                # Instalar flyctl
                 - script: |
                     curl -L https://fly.io/install.sh | sh
                     export FLYCTL_INSTALL="$HOME/.fly"
                     export PATH="$FLYCTL_INSTALL/bin:$PATH"
+                    echo "##vso[task.setvariable variable=PATH]$FLYCTL_INSTALL/bin:$PATH"
+                  displayName: "Install Fly.io CLI"
+
+                # Configurar secrets en Fly.io
+                - script: |
+                    export FLYCTL_INSTALL="$HOME/.fly"
+                    export PATH="$FLYCTL_INSTALL/bin:$PATH"
+
+                    flyctl secrets set \
+                      SUPABASE_DB_URL="$(SUPABASE_DB_URL_PROD)" \
+                      SUPABASE_URL="$(SUPABASE_PROD_URL)" \
+                      SUPABASE_ANON_KEY="$(SUPABASE_PROD_ANON_KEY)" \
+                      SUPABASE_SERVICE_ROLE_KEY="$(SUPABASE_PROD_SERVICE_ROLE_KEY)" \
+                      OPENAI_API_KEY="$(OPENAI_API_KEY)" \
+                      OPENAI_BASE_URL="$(OPENAI_BASE_URL)" \
+                      OPENAI_MODEL="$(OPENAI_MODEL)" \
+                      LOGGING_ENDPOINT="$(LOGGING_ENDPOINT)" \
+                      LOGGING_APP_ID="$(LOGGING_APP_ID)" \
+                      LOGGING_API_KEY="$(LOGGING_API_KEY)" \
+                      JIRA_OAUTH_CLIENT_ID="$(JIRA_OAUTH_CLIENT_ID)" \
+                      JIRA_OAUTH_CLIENT_SECRET="$(JIRA_OAUTH_CLIENT_SECRET)" \
+                      JIRA_OAUTH_CALLBACK_URL="$(JIRA_OAUTH_CALLBACK_URL_PROD)" \
+                      JIRA_ENCRYPTION_KEY="$(JIRA_ENCRYPTION_KEY)" \
+                      MCP_URL="$(MCP_URL_PROD)" \
+                      JIRA_MCP_URL="$(JIRA_MCP_URL_PROD)" \
+                      FRONTEND_URL="$(FRONTEND_URL_PROD)" \
+                      SLACK_BOT_TOKEN="$(SLACK_BOT_TOKEN)" \
+                      SLACK_CHANNEL_ID="$(SLACK_CHANNEL_ID)" \
+                      --app aion-prod-backend
+                  displayName: "Configure Fly.io Secrets (Prod)"
+                  env:
+                    FLY_API_TOKEN: $(FLY_API_TOKEN)
+
+                # Deploy a Fly.io
+                - script: |
+                    export FLYCTL_INSTALL="$HOME/.fly"
+                    export PATH="$FLYCTL_INSTALL/bin:$PATH"
                     flyctl deploy --config fly.prod.toml --remote-only
-                  displayName: 'Deploy to Fly.io Production'
+                  displayName: "Deploy to Fly.io Production"
                   env:
                     FLY_API_TOKEN: $(FLY_API_TOKEN)
