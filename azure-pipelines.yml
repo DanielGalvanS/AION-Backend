@@ -94,6 +94,15 @@ stages:
                 LOGGING_ENDPOINT="$(LOGGING_ENDPOINT)" \
                 LOGGING_APP_ID="$(LOGGING_APP_ID)" \
                 LOGGING_API_KEY="$(LOGGING_API_KEY)" \
+                JIRA_OAUTH_CLIENT_ID="$(JIRA_OAUTH_CLIENT_ID)" \
+                JIRA_OAUTH_CLIENT_SECRET="$(JIRA_OAUTH_CLIENT_SECRET)" \
+                JIRA_OAUTH_CALLBACK_URL="$(JIRA_OAUTH_CALLBACK_URL_DEV)" \
+                JIRA_ENCRYPTION_KEY="$(JIRA_ENCRYPTION_KEY)" \
+                MCP_URL="$(MCP_URL_DEV)" \
+                JIRA_MCP_URL="$(JIRA_MCP_URL_DEV)" \
+                FRONTEND_URL="$(FRONTEND_URL_DEV)" \
+                SLACK_BOT_TOKEN="$(SLACK_BOT_TOKEN)" \
+                SLACK_CHANNEL_ID="$(SLACK_CHANNEL_ID)" \
                 --app aion-dev-backend
             displayName: "Configure Fly.io Secrets (Dev)"
             env:
@@ -179,6 +188,15 @@ stages:
                       LOGGING_ENDPOINT="$(LOGGING_ENDPOINT)" \
                       LOGGING_APP_ID="$(LOGGING_APP_ID)" \
                       LOGGING_API_KEY="$(LOGGING_API_KEY)" \
+                      JIRA_OAUTH_CLIENT_ID="$(JIRA_OAUTH_CLIENT_ID)" \
+                      JIRA_OAUTH_CLIENT_SECRET="$(JIRA_OAUTH_CLIENT_SECRET)" \
+                      JIRA_OAUTH_CALLBACK_URL="$(JIRA_OAUTH_CALLBACK_URL_QA)" \
+                      JIRA_ENCRYPTION_KEY="$(JIRA_ENCRYPTION_KEY)" \
+                      MCP_URL="$(MCP_URL_QA)" \
+                      JIRA_MCP_URL="$(JIRA_MCP_URL_QA)" \
+                      FRONTEND_URL="$(FRONTEND_URL_QA)" \
+                      SLACK_BOT_TOKEN="$(SLACK_BOT_TOKEN)" \
+                      SLACK_CHANNEL_ID="$(SLACK_CHANNEL_ID)" \
                       --app aion-qa-backend
                   displayName: "Configure Fly.io Secrets (QA)"
                   env:
@@ -264,6 +282,15 @@ stages:
                       LOGGING_ENDPOINT="$(LOGGING_ENDPOINT)" \
                       LOGGING_APP_ID="$(LOGGING_APP_ID)" \
                       LOGGING_API_KEY="$(LOGGING_API_KEY)" \
+                      JIRA_OAUTH_CLIENT_ID="$(JIRA_OAUTH_CLIENT_ID)" \
+                      JIRA_OAUTH_CLIENT_SECRET="$(JIRA_OAUTH_CLIENT_SECRET)" \
+                      JIRA_OAUTH_CALLBACK_URL="$(JIRA_OAUTH_CALLBACK_URL_PROD)" \
+                      JIRA_ENCRYPTION_KEY="$(JIRA_ENCRYPTION_KEY)" \
+                      MCP_URL="$(MCP_URL_PROD)" \
+                      JIRA_MCP_URL="$(JIRA_MCP_URL_PROD)" \
+                      FRONTEND_URL="$(FRONTEND_URL_PROD)" \
+                      SLACK_BOT_TOKEN="$(SLACK_BOT_TOKEN)" \
+                      SLACK_CHANNEL_ID="$(SLACK_CHANNEL_ID)" \
                       --app aion-prod-backend
                   displayName: "Configure Fly.io Secrets (Prod)"
                   env:
