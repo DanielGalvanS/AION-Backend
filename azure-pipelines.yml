@@ -61,8 +61,8 @@ stages:
 
           # Migraciones de Sequelize
           - script: |
-              npm ci
-              npx sequelize db:migrate --config db/config.cjs --migrations-path db/migrations
+              npm ci --include=dev
+              npx sequelize-cli db:migrate --config db/config.cjs --migrations-path db/migrations
             displayName: "Run Sequelize Migrations (Dev)"
             env:
               NODE_ENV: development
@@ -155,8 +155,8 @@ stages:
 
                 # Migraciones de Sequelize
                 - script: |
-                    npm ci
-                    npx sequelize db:migrate --config db/config.cjs --migrations-path db/migrations
+                    npm ci --include=dev
+                    npx sequelize-cli db:migrate --config db/config.cjs --migrations-path db/migrations
                   displayName: "Run Sequelize Migrations (QA)"
                   env:
                     NODE_ENV: test
@@ -249,8 +249,8 @@ stages:
 
                 # Migraciones de Sequelize
                 - script: |
-                    npm ci
-                    npx sequelize db:migrate --config db/config.cjs --migrations-path db/migrations
+                    npm ci --include=dev
+                    npx sequelize-cli db:migrate --config db/config.cjs --migrations-path db/migrations
                   displayName: "Run Sequelize Migrations (Prod)"
                   env:
                     NODE_ENV: production
