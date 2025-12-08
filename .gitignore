@@ -18,3 +18,5 @@ build/
 # Sistemas operativos
 .DS_Store
 Thumbs.db
+
+.claude
