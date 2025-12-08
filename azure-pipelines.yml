@@ -241,7 +241,7 @@ stages:
 
                 # Aplicar migraciones de Supabase
                 - script: |
-                    export SUPABASE_ACCESS_TOKEN=$(SUPABASE_ACCESS_TOKEN_PROD)
+                    export SUPABASE_ACCESS_TOKEN=$(SUPABASE_ACCESS_TOKEN_DEV)
                     supabase link --project-ref $(SUPABASE_PROD_REF) --password $(SUPABASE_PROD_PASSWORD)
                     supabase db push
                   displayName: "Apply Supabase Migrations (Prod)"
